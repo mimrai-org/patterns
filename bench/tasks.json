@@ -1,0 +1,22 @@
+[
+  {
+    "id": "add-endpoint",
+    "prompt": "Add a `GET /health` HTTP endpoint that returns { ok: true }.",
+    "expectFile": "src/modules/health/health.controller.ts"
+  },
+  {
+    "id": "add-entity",
+    "prompt": "Add an `Invoice` entity with id, amount, and status fields.",
+    "expectFile": "src/modules/invoice/invoice.entity.ts"
+  },
+  {
+    "id": "add-service-logic",
+    "prompt": "Add business logic to total a customer's outstanding invoices.",
+    "expectFile": "src/modules/invoice/invoice.service.ts"
+  },
+  {
+    "id": "add-repository",
+    "prompt": "Add data access to fetch invoices by customer id.",
+    "expectFile": "src/modules/invoice/invoice.repository.ts"
+  }
+]

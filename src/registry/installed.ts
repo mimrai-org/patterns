@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { INSTALL_DIR, ORIGIN_FILE } from "../core/bundle";
+import { INSTALL_DIR, ORIGIN_FILE, type Origin } from "../core/bundle";
 import { parseManifest } from "../core/parse";
 import type { PatternManifest } from "../core/schema";
 
@@ -9,8 +9,8 @@ export interface InstalledPattern {
   version: string;
   manifest: PatternManifest;
   path: string;
-  /** The ref this pattern was installed from; undefined for installs predating origin tracking. */
-  origin?: string;
+  /** Where this pattern was installed from; undefined for installs predating origin tracking. */
+  origin?: Origin;
 }
 
 /** List the patterns installed under <project>/.patterns. */
@@ -32,9 +32,17 @@ export function listInstalled(projectDir: string): InstalledPattern[] {
   return out;
 }
 
-function readOrigin(dir: string): string | undefined {
+function readOrigin(dir: string): Origin | undefined {
   const file = join(dir, ORIGIN_FILE);
   if (!existsSync(file)) return undefined;
   const value = readFileSync(file, "utf8").trim();
-  return value || undefined;
+  if (!value) return undefined;
+  // Current format is JSON; older installs wrote a bare ref string.
+  try {
+    const parsed = JSON.parse(value);
+    if (parsed && typeof parsed.ref === "string") return parsed as Origin;
+  } catch {
+    // fall through to legacy plain-text ref
+  }
+  return { ref: value };
 }

@@ -1,26 +1,66 @@
-import { GitSource } from "../registry/git-source";
+import { GitSource, disposeClone, parseRef, type ParsedRef } from "../registry/git-source";
 import { validatePattern } from "../core/validate";
 import { materialize, writeOrigin } from "../artifact/materialize";
-import { writeRouter } from "../artifact/router";
+import { syncAgents } from "../artifact/router";
 import { pingInstall } from "../registry/telemetry";
 
 /** Fetch a pattern from a git ref and materialize it into the current project (descriptive only). */
-export async function add(ref: string, cwd = process.cwd()): Promise<void> {
+export async function add(ref: string, cwd = process.cwd(), opts: { yes?: boolean } = {}): Promise<void> {
   const source = new GitSource();
   const pattern = await source.resolve(ref);
+  try {
+    const errors = validatePattern(pattern).filter((i) => i.level === "error");
+    if (errors.length) {
+      for (const e of errors) console.error(`✗ ${e.message}`);
+      throw new Error(`pattern "${pattern.manifest.name}" failed validation`);
+    }
 
-  const issues = validatePattern(pattern);
-  const errors = issues.filter((i) => i.level === "error");
-  if (errors.length) {
-    for (const e of errors) console.error(`✗ ${e.message}`);
-    throw new Error(`pattern "${pattern.manifest.name}" failed validation`);
+    // Installing a pattern lets a third party's prose become instructions your
+    // agent follows — show where it came from, and confirm when the ref isn't
+    // pinned to an immutable commit/tag (its content can change under you).
+    const parsed = parseRef(ref);
+    const pinned = parsed.kind === "git" && !!parsed.gitRef;
+    console.log(`source:      ${provenance(parsed, pattern.sha)}`);
+    console.log(`scope:       ${pattern.manifest.scope}`);
+    console.log("note:        your coding agent will follow this pattern's rules when placing code.");
+    if (!opts.yes && !pinned && !(await confirmInstall(pattern.manifest.name))) {
+      console.log("aborted");
+      return;
+    }
+
+    const dest = materialize(pattern, cwd);
+    writeOrigin(
+      pattern.manifest.name,
+      { ref, sha: pattern.sha, resolvedAt: new Date().toISOString() },
+      cwd,
+    );
+    syncAgents(cwd);
+    console.log(`installed pattern "${pattern.manifest.name}" → ${dest}`);
+
+    // Best-effort popularity signal (ADR-0001); never for local paths, never blocks.
+    if (parsed.kind !== "local") await pingInstall(ref);
+  } finally {
+    disposeClone(pattern);
   }
+}
 
-  const dest = materialize(pattern, cwd);
-  writeOrigin(pattern.manifest.name, ref, cwd);
-  writeRouter(cwd);
-  console.log(`installed pattern "${pattern.manifest.name}" → ${dest}`);
+/** One-line provenance: `owner/repo@<short-sha>` (or the local dir), host-qualified when not GitHub. */
+function provenance(parsed: ParsedRef, sha?: string): string {
+  if (parsed.kind === "local") return `local ${parsed.dir}`;
+  const host = parsed.host === "github.com" ? "" : `${parsed.host}/`;
+  const pin = sha ? `@${sha.slice(0, 7)}` : parsed.gitRef ? `#${parsed.gitRef}` : " (default branch, unpinned)";
+  return `${host}${parsed.owner}/${parsed.repo}${pin}`;
+}
 
-  // Best-effort popularity signal (ADR-0001); never blocks or breaks install.
-  await pingInstall(ref);
+/**
+ * Ask before installing an unpinned pattern. Only prompts on a TTY; in a
+ * non-interactive run (CI, pipe) it warns and proceeds rather than hanging — use
+ * `--yes` to silence, or pin the ref for reproducibility.
+ */
+async function confirmInstall(name: string): Promise<boolean> {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    console.error(`⚠ "${name}" installed from an unpinned ref — pin with owner/repo#<tag|sha> for reproducibility`);
+    return true;
+  }
+  return confirm(`Install "${name}" from this unpinned ref and let your agent follow it?`);
 }

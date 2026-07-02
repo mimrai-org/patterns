@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { $ } from "bun";
 import { MANIFEST_FILE } from "../core/parse";
@@ -36,7 +36,10 @@ export async function detectRef(cwd = process.cwd()): Promise<string> {
     );
   }
 
-  const sub = relative(root, manifestDir).split(sep).join("/");
+  // `root` comes from git (canonical, symlinks resolved); canonicalize the manifest dir
+  // too so `relative` is empty at the root rather than a "../private/..." mismatch on
+  // platforms where the temp/home path is a symlink (e.g. macOS /var → /private/var).
+  const sub = relative(root, realpathSync(manifestDir)).split(sep).join("/");
   return sub ? `${ownerRepo}/${sub}` : ownerRepo;
 }
 
@@ -58,19 +61,44 @@ async function originUrl(cwd: string): Promise<string | null> {
   }
 }
 
-/** Extract `owner/repo` from any common remote URL form (https, ssh, scp-style). */
+/**
+ * Extract the install ref from any common remote URL form (https, ssh, scp-style),
+ * preserving both the host (as a leading segment when it isn't github.com, so a
+ * GitLab/other origin isn't silently attributed to GitHub) and every path segment
+ * (so a nested path isn't truncated to the last two). Returns null if it can't find
+ * at least `owner/repo`.
+ *
+ * Note: this keeps all path segments verbatim; disambiguating a GitLab subgroup
+ * from a repo subdir is not something a remote URL alone can express, so hosts with
+ * subgroups may need an explicit ref to `publish`.
+ */
 export function parseOriginUrl(url: string): string | null {
-  const match = url.trim().replace(/\/+$/, "").match(/([^/:]+)\/([^/]+?)(?:\.git)?$/);
-  if (!match) return null;
-  return `${match[1]}/${match[2]}`;
+  const cleaned = url.trim().replace(/\.git$/, "").replace(/\/+$/, "");
+
+  // URL form first: scheme://[user@]host/owner/…/repo  (so "https" isn't read as a host)
+  let m = cleaned.match(/^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]+@)?([^/]+)\/(.+)$/i);
+  // scp-style: [user@]host:owner/…/repo
+  if (!m) m = cleaned.match(/^(?:[^@]+@)?([^/:]+):(.+)$/);
+  if (!m) return null;
+
+  const host = m[1]!;
+  const segments = m[2]!.split("/").filter(Boolean);
+  if (segments.length < 2) return null;
+
+  const path = segments.join("/");
+  return host === "github.com" ? path : `${host}/${path}`;
 }
 
-/** Walk up from cwd to the repo root looking for the directory that holds patterns.yaml. */
-function findManifestDir(cwd: string, root: string): string | null {
+/**
+ * Walk up from `cwd` looking for the directory that holds patterns.yaml. Stops at
+ * `stop` (e.g. the git root) when given, otherwise at the filesystem root. Exported
+ * so `publish`'s scope guard can read the local bundle on the inferred-ref path.
+ */
+export function findManifestDir(cwd: string, stop?: string): string | null {
   let dir = cwd;
   while (true) {
     if (existsSync(join(dir, MANIFEST_FILE))) return dir;
-    if (dir === root) return null;
+    if (dir === stop) return null;
     const parent = dirname(dir);
     if (parent === dir) return null;
     dir = parent;
