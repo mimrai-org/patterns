@@ -23,12 +23,13 @@ const CURSOR_FRONTMATTER = [
 ].join("\n");
 
 /**
- * Build the managed block: a short *pointer*, not the protocol. It tells the agent
- * WHEN to act (before placing code) and where to look — the pattern's `patterns.yaml`
- * and the consume skill, which carries the full "how" (progressive disclosure, etc.).
- * Keeping it terse avoids paying for the same protocol three times across the agent
- * files plus the skill. The pattern `description` is untrusted (comes from a fetched
- * bundle) so it is sanitized to a single safe line before interpolation.
+ * Build the managed block: a SELF-CONTAINED, harness-agnostic protocol. The block is
+ * written into every agent-instruction file (AGENTS.md, CLAUDE.md, the Cursor rule, the
+ * Copilot instructions), and only Claude Code auto-loads the `.claude/skills/consume`
+ * skill — so the block must be actionable on its own for Cursor/Copilot. It carries a
+ * compact inline protocol plus a pointer to the fuller skill for the harness that has
+ * it. The pattern `description` is untrusted (fetched bundle) so it is sanitized to a
+ * single safe line before interpolation.
  */
 function buildBlock(installed: InstalledPattern[]): string {
   const skillPath = `${SKILL_INSTALL_DIR}/${CONSUME_SKILL}/SKILL.md`;
@@ -43,9 +44,15 @@ function buildBlock(installed: InstalledPattern[]): string {
     "# Project patterns",
     "",
     `This repo uses architecture patterns installed under \`${INSTALL_DIR}/\`. Before placing or`,
-    "writing code in an area a pattern covers, follow it: read that pattern's `patterns.yaml`",
-    `first, then the consume skill (\`${skillPath}\`) for how to apply it. Run \`patterns check\``,
-    "to verify your code respects the declared import boundaries.",
+    "writing code in an area a pattern covers, follow it:",
+    "",
+    `1. Read the relevant \`${INSTALL_DIR}/<name>/patterns.yaml\` first — a small index of what`,
+    "   goes where and the forbidden import `boundaries`.",
+    "2. Open only the `structure/`, `rules/`, or `recipes/` doc your task needs — not the whole bundle.",
+    "3. Place code where the pattern says and never add an import a `boundaries` rule forbids.",
+    "",
+    "Then run `patterns check` to verify no boundary is violated. Never hand-edit files under",
+    `\`${INSTALL_DIR}/\` — refresh them with \`patterns update\`. (Claude Code: fuller protocol in \`${skillPath}\`.)`,
     "",
     "Installed patterns:",
     ...patterns,

@@ -8,6 +8,15 @@ One sharp operational note: **`web-tree-sitter` is pinned to `0.22.6`**. Newer c
 
 Exit rule: if PageRank does not measurably beat the trivial baseline — "majority structure + framework defaults" — then the graph is not earning its dependency weight. In that case, simplify: drop the def/ref graph and PageRank, and rank by majority + framework defaults instead. The graph stays only as long as it demonstrably ranks better than that floor.
 
+## Amendment (measurement harness)
+
+The graph's value rests on the import edges it resolves, so two things now make its exit rule
+checkable rather than aspirational: (1) `scan`/`detect` emit `importStats` (imports resolved vs
+seen) — a ratio near 0 means the graph is blind and any ranking is noise (see
+[[0013-engine-resolution-and-diagnostics]]); and (2) `bench/` is the A/B harness that measures
+whether the whole consumption mechanism moves placement/boundary numbers, the sibling of this
+exit rule for the product claim.
+
 ## Status
 
-accepted
+accepted (exit rule now measurable — see Amendment)

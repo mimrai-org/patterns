@@ -78,7 +78,7 @@ _Avoid_: scaffold, generate (those imply writing source code)
 The principle that an agent reads `patterns.yaml` first (cheap, structured index) and only opens the deeper docs (structure/, rules/, recipes/, adrs/) when a task needs them — minimizing tokens read and hallucination risk.
 
 **Findings**:
-The JSON artifact a CLI verb emits — `scan`'s structure map or `detect`'s reflexion diff — that the agent consumes as input, not as a verdict.
+The JSON artifact a CLI verb emits — `scan`'s structure map or `detect`'s reflexion diff — that the agent consumes as input, not as a verdict. Both carry `importStats` (imports resolved vs seen); a ratio near 0 in a repo with relative imports means the graph is blind and the findings are noise, not a clean repo (see [[ADR-0013]]).
 _Avoid_: treating findings as the authoritative read of the repo (the agent's own reading is)
 
 **Reflexion diff**:

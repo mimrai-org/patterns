@@ -29,7 +29,9 @@ export function parseArgs(args: string[], opts: { booleans?: string[] } = {}): P
         flags.set(body, true); // declared boolean: never consumes the next token
       } else {
         const next = args[i + 1];
-        if (next !== undefined && !next.startsWith("-")) {
+        // Consume the next token as the value unless it's another flag. A negative
+        // number (`--max-layer-skip -1`) starts with "-" but is a value, not a flag.
+        if (next !== undefined && (!next.startsWith("-") || /^-\d/.test(next))) {
           flags.set(body, next); // --flag value
           i++;
         } else {

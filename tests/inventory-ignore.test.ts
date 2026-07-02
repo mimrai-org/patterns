@@ -26,4 +26,17 @@ describe("inventory ignore rules", () => {
     expect(files.some((f) => f.startsWith(".next/"))).toBe(false); // ALWAYS_SKIP
     expect(files.some((f) => f.startsWith("generated/"))).toBe(false); // "/generated/" → segment "generated" ignored (leading / cosmetic)
   });
+
+  it("honors a `!name` negation to re-include an otherwise-ignored segment", () => {
+    const dir = project({
+      // ignore "generated" broadly, then re-include it: a real src dir named so stays.
+      // (uses a name that isn't in ALWAYS_SKIP, which always wins regardless of gitignore).
+      ".gitignore": "generated\n!generated\n",
+      "src/generated/gen.ts": "export const g = 1;",
+      "app/generated/keep.ts": "export const k = 1;",
+    });
+    const files = listFiles(dir);
+    expect(files).toContain("src/generated/gen.ts");
+    expect(files).toContain("app/generated/keep.ts");
+  });
 });

@@ -27,23 +27,29 @@ export function findLayerViolations(
   if (intended.layering === null) return [];
   const model = opts.model ?? DEFAULT_LAYER_MODEL;
   const maxSkip = opts.maxLayerSkip ?? 1;
-  // Rank by POSITION within the DETECTED layering, not the canonical model rank — so
-  // controller→repository in a 2-layer repo (no service) is distance 1 (OK), not a
-  // phantom "skips a layer". A real skip needs ≥3 detected layers with one jumped over.
-  const detectedRank = new Map(intended.layering.layers.map((l, i) => [l, i] as const));
+  // Rank by COMPRESSED POSITION among the distinct canonical ranks present, not raw
+  // canonical rank — so controller→repository in a 2-layer repo (no service) is distance
+  // 1 (OK), not a phantom "skips a layer". Keying on the canonical rank (via the file's
+  // layer keyword) means synonyms of one layer (service/facade) share a position and
+  // can't fabricate a back-edge. A real skip needs ≥3 distinct layers with one jumped.
+  const compressed = new Map(intended.layering.ranks.map((r, i) => [r, i] as const));
+  const posOf = (file: string): number | undefined => {
+    const layer = model.fileLayer(file);
+    return layer === null ? undefined : compressed.get(model.layerRank(layer));
+  };
   const out: Incongruity[] = [];
 
   // Layer violations are about real dependencies — imports only, never name-refs.
   for (const [from, tos] of graph.importEdges) {
     const fromLayer = model.fileLayer(from);
     if (fromLayer === null) continue;
-    const rf = detectedRank.get(fromLayer);
+    const rf = posOf(from);
     if (rf === undefined) continue;
 
     for (const to of tos) {
       const toLayer = model.fileLayer(to);
       if (toLayer === null) continue;
-      const rt = detectedRank.get(toLayer);
+      const rt = posOf(to);
       if (rt === undefined) continue;
 
       if (rt < rf) {

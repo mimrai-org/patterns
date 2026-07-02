@@ -62,19 +62,23 @@ export function inferIntended(
   }
   dominant.sort((a, b) => b.count - a.count || (a.signal < b.signal ? -1 : a.signal > b.signal ? 1 : 0));
 
-  // layering: layer keywords from dominant suffix:/dir: signals.
-  const keywords = new Set<string>();
+  // layering: canonical layer RANKS from dominant suffix:/dir: signals. Collapse to
+  // distinct ranks so two synonyms of the same layer (service/facade → rank 1) count
+  // as one layer, not two (see [[Layering]] / BUG-2).
+  const ranksPresent = new Set<number>();
   for (const d of dominant) {
     const f = family(d.signal);
     if (f !== "suffix" && f !== "dir") continue;
     let v = value(d.signal).toLowerCase();
     if (f === "dir") v = singularizeDir(v); // "repositories" → "repository"
-    if (model.isLayerKeyword(v)) keywords.add(v);
+    const rank = model.layerRank(v);
+    if (rank >= 0) ranksPresent.add(rank);
   }
 
   let layering: Layering | null = null;
-  if (keywords.size >= minLayers) {
-    layering = { layers: Array.from(keywords).sort((a, b) => model.layerRank(a) - model.layerRank(b)) };
+  if (ranksPresent.size >= minLayers) {
+    const ranks = Array.from(ranksPresent).sort((a, b) => a - b);
+    layering = { ranks, layers: ranks.map((r) => model.nameAt(r)) };
   }
 
   return { stack, dominant, layering };

@@ -26,7 +26,7 @@ patterns/
 │   │   ├── pagerank.ts        # power-iteration PageRank over the graph
 │   │   ├── stack.ts           # detectStack — dep/config markers → stack tags
 │   │   ├── map.ts             # scanProject — assembles the ScanFindings JSON
-│   │   └── types.ts           # ScanFindings / FileGraph / Convention / RankedFile
+│   │   └── types.ts           # ScanFindings / FileGraph / Convention / RankedFile / ImportStats
 │   ├── detect/                # Fase 2 (detect) — reflexion diff
 │   │   ├── intended.ts        # inferIntended — majority-rule conventions + stack → IntendedPattern
 │   │   ├── layers.ts          # LayerModel (CANONICAL_LAYERS default, `--layers` override) + makeLayerModel
@@ -58,6 +58,10 @@ patterns/
 │       ├── help.ts            # USAGE (global) + COMMAND_HELP (per-command — documents flags + defaults)
 │       ├── init.ts  add.ts  list.ts  remove.ts  check.ts  sync.ts  validate.ts   # v1
 │       └── scan.ts  detect.ts  emit.ts  find.ts  update.ts  publish.ts   # v2
+├── bench/                     # A/B harness: does an installed pattern improve placement + cut boundary violations
+│   ├── score.ts               # deterministic scorer (patterns check + placement oracle)
+│   ├── tasks.json             # the placement task set
+│   └── README.md              # method + exit rule (sibling of ADR-0005's exit rule)
 ├── skills/
 │   ├── extract/               # the extract (produce) Agent Skill (SKILL.md + grilling.md + GENERALIZATION.md + FORMAT docs)
 │   └── consume/               # the consume Agent Skill (SKILL.md + BUNDLE.md) — copied into a repo on install

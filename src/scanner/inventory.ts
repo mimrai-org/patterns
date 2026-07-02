@@ -5,7 +5,7 @@
  * Walk skips node_modules/.git/dist/build/coverage/.patterns always, plus a
  * best-effort .gitignore at the project root via a simple line-based matcher.
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { Convention, FolderNode } from "./types";
 
@@ -69,34 +69,45 @@ export function isTestFile(path: string, extraDirs?: Iterable<string>): boolean 
 interface IgnoreRules {
   names: Set<string>; // bare name or trailing-slash dir → match any segment
   extGlobs: Set<string>; // "*.log" → ".log" suffix match on basenames
+  negatedNames: Set<string>; // "!name" → never ignore this segment (re-include)
+  negatedExtGlobs: Set<string>; // "!*.log" → never ignore this extension
 }
 
 function loadIgnore(projectDir: string): IgnoreRules {
   const names = new Set<string>();
   const extGlobs = new Set<string>();
+  const negatedNames = new Set<string>();
+  const negatedExtGlobs = new Set<string>();
   let raw = "";
   try {
     raw = readFileSync(join(projectDir, ".gitignore"), "utf8");
   } catch {
-    return { names, extGlobs };
+    return { names, extGlobs, negatedNames, negatedExtGlobs };
   }
   for (const line of raw.split(/\r?\n/)) {
     const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith("!")) continue;
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    // A leading "!" re-includes a name a broader rule would ignore (git negation).
+    const negated = trimmed.startsWith("!");
+    const body = negated ? trimmed.slice(1) : trimmed;
     // Strip the leading "/" anchor and trailing "/" dir marker — both cosmetic here:
     // matching is by segment name at any depth, so "/.next/" and "coverage/" both
     // ignore any segment of that name (see the matcher doc above).
-    const cleaned = trimmed.replace(/^\/+/, "").replace(/\/+$/, "");
+    const cleaned = body.replace(/^\/+/, "").replace(/\/+$/, "");
+    if (!cleaned) continue;
     if (cleaned.startsWith("*.")) {
-      extGlobs.add(cleaned.slice(1)); // "*.log" → ".log"
-    } else if (cleaned) {
-      names.add(cleaned);
+      (negated ? negatedExtGlobs : extGlobs).add(cleaned.slice(1)); // "*.log" → ".log"
+    } else {
+      (negated ? negatedNames : names).add(cleaned);
     }
   }
-  return { names, extGlobs };
+  return { names, extGlobs, negatedNames, negatedExtGlobs };
 }
 
 function isIgnored(name: string, rules: IgnoreRules): boolean {
+  // Negation wins: an explicitly re-included name/extension is never ignored.
+  if (rules.negatedNames.has(name)) return false;
+  for (const ext of rules.negatedExtGlobs) if (name.endsWith(ext)) return false;
   if (rules.names.has(name)) return true;
   for (const ext of rules.extGlobs) if (name.endsWith(ext)) return true;
   return false;
@@ -122,6 +133,23 @@ export function walkProject(projectDir: string, opts: { skip?: Iterable<string> 
   const rules = loadIgnore(projectDir);
   const extra = new Set(opts.skip ?? []);
   const files: string[] = [];
+  const visitedDirs = new Set<string>(); // real paths, to not loop on symlink cycles
+
+  /** Resolve whether an entry is a dir/file, following symlinks (readdir doesn't stat targets). */
+  function kindOf(entry: import("node:fs").Dirent, abs: string): "dir" | "file" | null {
+    if (entry.isDirectory()) return "dir";
+    if (entry.isFile()) return "file";
+    if (entry.isSymbolicLink()) {
+      // statSync follows the link; a broken/looping link just drops out.
+      try {
+        const st = statSync(abs);
+        return st.isDirectory() ? "dir" : st.isFile() ? "file" : null;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
 
   function walk(absDir: string, relPath: string): FolderNode {
     let entries: import("node:fs").Dirent[];
@@ -134,14 +162,25 @@ export function walkProject(projectDir: string, opts: { skip?: Iterable<string> 
     const children: FolderNode[] = [];
     for (const entry of entries) {
       const name = entry.name;
-      if (entry.isDirectory()) {
+      const abs = join(absDir, name);
+      const kind = kindOf(entry, abs);
+      if (kind === "dir") {
         if (ALWAYS_SKIP.has(name) || extra.has(name) || isIgnored(name, rules)) continue;
+        // Guard against symlink cycles by tracking canonical dir paths.
+        let real: string;
+        try {
+          real = realpathSync(abs);
+        } catch {
+          continue;
+        }
+        if (visitedDirs.has(real)) continue;
+        visitedDirs.add(real);
         const childRel = relPath ? `${relPath}/${name}` : name;
-        children.push(walk(join(absDir, name), childRel));
-      } else if (entry.isFile()) {
+        children.push(walk(abs, childRel));
+      } else if (kind === "file") {
         if (isIgnored(name, rules)) continue;
         fileCount++;
-        files.push(posix(relative(projectDir, join(absDir, name))));
+        files.push(posix(relative(projectDir, abs)));
       }
     }
     children.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));

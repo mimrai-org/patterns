@@ -8,6 +8,8 @@
  * Deterministic, LLM-free.
  */
 
+import type { ImportStats } from "../scanner/types";
+
 export type IncongruityKind = "cycle" | "layer-violation" | "boundary-violation";
 
 /** A scored architectural incongruity — surfaced for adjudication, never auto-fixed. */
@@ -26,9 +28,16 @@ export interface DominantConvention {
   share: number; // 0..1 within its family
 }
 
-/** A detected layered architecture, canonical keywords ordered outer→inner. */
+/**
+ * A detected layered architecture. `ranks` are the DISTINCT canonical layer ranks
+ * present, sorted outer→inner — the source of truth for ordering (synonyms of the same
+ * canonical layer, e.g. "service"/"facade", collapse to one rank, so they can't be read
+ * as two adjacent layers and manufacture a false back-edge). `layers` are the display
+ * names for those ranks, for messages.
+ */
 export interface Layering {
-  layers: string[]; // e.g. ["controller", "service", "repository"]
+  layers: string[]; // display names, e.g. ["controller", "service", "repository"]
+  ranks: number[]; // distinct canonical ranks present, ascending
 }
 
 /** The intended architecture inferred from the repo — the reflexion baseline. */
@@ -45,4 +54,5 @@ export interface DetectFindings {
   convergences: string[]; // expected-and-present, summarized
   divergences: Incongruity[]; // unexpected — scored incongruities, sorted desc by confidence
   absences: string[]; // expected-but-missing
+  importStats: ImportStats; // import resolution health — a low resolved/total ratio means the diff is blind
 }

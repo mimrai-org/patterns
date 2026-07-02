@@ -34,6 +34,16 @@ install. Resolving the skill source uses `import.meta.url` relative to `src/arti
 works for the git-native `bun link` install; a `--compile`d binary without the skills tree degrades to
 a no-op (skill copy returns null), which is acceptable because the documented invocation is git-native.
 
+## Amendment (self-contained block)
+
+The managed block was briefly reduced to a bare pointer to the consume skill. That broke
+multi-harness parity: only Claude Code auto-loads `.claude/skills/consume/`, so Cursor and
+Copilot got a pointer to a file they never read. The block is now **self-contained** — it
+carries a compact inline protocol (read `patterns.yaml` first → open only the doc needed →
+respect `boundaries` → run `patterns check`) that any harness can act on from its own
+instruction file, plus a pointer to the fuller skill for the harness that has it. The
+untrusted `description` is sanitized before it enters the block (see [[0011-install-trust-model]]).
+
 ## Status
 
-accepted
+accepted, then amended (see Amendment)

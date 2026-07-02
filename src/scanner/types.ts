@@ -37,6 +37,19 @@ export interface Convention {
 }
 
 /**
+ * Import resolution counters. A resolved/total ratio near 0 in a repo that clearly
+ * has relative imports means the resolver failed (e.g. an unsupported module setup) —
+ * the graph is silently empty and every downstream detector is blind. Surfaced in
+ * ScanFindings/DetectFindings so that failure is visible instead of looking like a
+ * clean, dependency-free repo.
+ */
+export interface ImportStats {
+  total: number; // import/require sources seen across parsed files
+  resolved: number; // of those, how many resolved to a node (formed an edge)
+  skippedFiles: number; // files not parsed (too large / minified)
+}
+
+/**
  * Directed file→file import graph. `importEdges.get(a)` = files that `a` imports.
  * `tags.get(f)` = the symbols defined/referenced in `f`.
  */
@@ -44,6 +57,7 @@ export interface FileGraph {
   files: string[]; // relative paths, the node set
   importEdges: Map<string, Set<string>>; // resolved imports — drives the detectors (cycles/boundaries) and PageRank
   tags: Map<string, FileTags>;
+  importStats: ImportStats;
 }
 
 /** Generic input to PageRank — decoupled from FileGraph for testability. */
@@ -67,4 +81,5 @@ export interface ScanFindings {
   rankedFiles: RankedFile[]; // top-N by rank (trimmed for token budget)
   rankedFilesTotal: number; // how many source files were ranked before trimming
   conventions: Convention[]; // top conventions, sorted desc by count
+  importStats: ImportStats; // import resolution health — a low resolved/total ratio means the graph is blind
 }

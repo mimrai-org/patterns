@@ -69,5 +69,6 @@ export async function scanProject(
     rankedFiles: ranked.slice(0, limit),
     rankedFilesTotal: ranked.length,
     conventions: conventions.slice(0, conventionsLimit),
+    importStats: graph.importStats,
   };
 }

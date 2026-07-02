@@ -50,6 +50,8 @@ const TS_QUERY = `
 
 (import_statement source: (string (string_fragment) @import.source))
 (export_statement source: (string (string_fragment) @import.source))
+(call_expression function: (import) (arguments (string (string_fragment) @import.source)))
+(call_expression function: (identifier) @require.fn (arguments (string (string_fragment) @require.arg)))
 `;
 
 const JS_QUERY = `
@@ -64,6 +66,8 @@ const JS_QUERY = `
 
 (import_statement source: (string (string_fragment) @import.source))
 (export_statement source: (string (string_fragment) @import.source))
+(call_expression function: (import) (arguments (string (string_fragment) @import.source)))
+(call_expression function: (identifier) @require.fn (arguments (string (string_fragment) @require.arg)))
 `;
 
 const QUERIES: Record<LangKey, string> = { ts: TS_QUERY, tsx: TS_QUERY, js: JS_QUERY };
@@ -132,15 +136,26 @@ export async function extractTags(code: string, lang: LangKey): Promise<FileTags
   const tree = parser.parse(code);
   const result: FileTags = { defs: [], refs: [], imports: [] };
 
-  for (const cap of query.captures(tree.rootNode)) {
-    const [kind, symbolKind] = cap.name.split(".") as [string, string];
-    const text = cap.node.text;
-    const line = cap.node.startPosition.row;
-    if (kind === "import") {
-      result.imports.push(text);
-    } else if (kind === "def" || kind === "ref") {
-      const tag: Tag = { name: text, kind, symbolKind, line };
-      (kind === "def" ? result.defs : result.refs).push(tag);
+  // Iterate matches (not captures) so the two-capture require() pattern can pair its
+  // callee with its string arg — web-tree-sitter's captures() doesn't evaluate #eq?
+  // predicates, so we filter `require` in code here.
+  for (const match of query.matches(tree.rootNode)) {
+    const requireArg = match.captures.find((c: any) => c.name === "require.arg");
+    if (requireArg) {
+      const fn = match.captures.find((c: any) => c.name === "require.fn");
+      if (fn?.node.text === "require") result.imports.push(requireArg.node.text);
+      continue;
+    }
+    for (const cap of match.captures) {
+      const [kind, symbolKind] = cap.name.split(".") as [string, string];
+      const text = cap.node.text;
+      const line = cap.node.startPosition.row;
+      if (kind === "import") {
+        result.imports.push(text);
+      } else if (kind === "def" || kind === "ref") {
+        const tag: Tag = { name: text, kind, symbolKind, line };
+        (kind === "def" ? result.defs : result.refs).push(tag);
+      }
     }
   }
 

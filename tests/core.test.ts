@@ -84,4 +84,18 @@ structure:
     const issues = validatePattern(parseManifest(dir));
     expect(issues.some((i) => i.message.includes("../outside.md") && i.message.includes("must"))).toBe(true);
   });
+
+  it("rejects a Windows drive-letter path in the rich index", () => {
+    const win = `
+name: winbundle
+version: 0.1.0
+description: windows drive path
+stack: []
+structure:
+  - path: "C:/Windows/System32/x.md"
+    is: absolute windows path
+`;
+    const issues = validatePattern(parseManifest(bundle(win)));
+    expect(issues.some((i) => i.message.includes("must be a relative POSIX path"))).toBe(true);
+  });
 });

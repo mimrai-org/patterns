@@ -1,12 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import { findLayerViolations } from "../src/detect/boundaries";
+import { layerRank } from "../src/detect/layers";
 import type { IntendedPattern } from "../src/detect/types";
 import type { FileGraph } from "../src/scanner/types";
 
 const intended = (layers: string[] | null): IntendedPattern => ({
   stack: [],
   dominant: [],
-  layering: layers === null ? null : { layers },
+  layering:
+    layers === null
+      ? null
+      : { layers, ranks: [...new Set(layers.map(layerRank))].sort((a, b) => a - b) },
 });
 
 function graph(edges: Array<[string, string]>): FileGraph {
@@ -17,7 +21,12 @@ function graph(edges: Array<[string, string]>): FileGraph {
     files.add(to);
     (map.get(from) ?? map.set(from, new Set()).get(from)!).add(to);
   }
-  return { files: [...files], importEdges: map, tags: new Map() };
+  return {
+    files: [...files],
+    importEdges: map,
+    tags: new Map(),
+    importStats: { total: 0, resolved: 0, skippedFiles: 0 },
+  };
 }
 
 describe("findLayerViolations", () => {
@@ -64,5 +73,15 @@ describe("findLayerViolations", () => {
     // layering omits 'repository' -> the back-edge endpoint is out of scope.
     const g = graph([["a.repository.ts", "a.controller.ts"]]);
     expect(findLayerViolations(g, intended(["controller", "service"]))).toEqual([]);
+  });
+
+  it("collapses synonyms of the same canonical layer (no false back-edge) — BUG-2", () => {
+    // service and facade are both rank-1 synonyms → one layer, not two. An edge
+    // between them is intra-layer, never a violation, regardless of direction.
+    const g = graph([
+      ["a.facade.ts", "a.service.ts"],
+      ["a.service.ts", "a.facade.ts"],
+    ]);
+    expect(findLayerViolations(g, intended(["service", "facade"]))).toEqual([]);
   });
 });

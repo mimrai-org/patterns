@@ -6,9 +6,10 @@
  * edges were removed — no consumer used them; the detectors and PageRank both rank over
  * imports, and name-refs only inflated leaf-utility hubs and false cycles.)
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { dirname, join, normalize } from "node:path";
+import { dirname, extname, isAbsolute, join, normalize, relative, resolve as resolvePath } from "node:path";
+import { parse as parseYaml } from "yaml";
 import { extractTags, langForFile, supportedExtensions } from "./lang";
 import type { FileGraph, FileTags } from "./types";
 
@@ -18,6 +19,26 @@ import type { FileGraph, FileTags } from "./types";
 // "/index.<ext>".
 const SUPPORTED_EXTS = supportedExtensions();
 const RESOLVE_SUFFIXES = ["", ...SUPPORTED_EXTS, ...SUPPORTED_EXTS.map((e) => `/index${e}`)];
+
+// NodeNext/Node16 ESM writes relative imports with a `.js`-family extension even when
+// the file on disk is TypeScript (`import "./foo.js"` → `foo.ts`). Map each JS import
+// extension to the TS source extensions it may actually resolve to, so those edges
+// form instead of silently vanishing (which would leave the whole graph empty).
+const JS_TO_TS: Record<string, string[]> = {
+  ".js": [".ts", ".tsx"],
+  ".jsx": [".tsx"],
+  ".mjs": [".mts"],
+  ".cjs": [".cts"],
+};
+
+/** Base paths to try for an import: the literal path, plus NodeNext ext rewrites. */
+function resolveBases(relPath: string): string[] {
+  const ext = extname(relPath);
+  const rewrites = JS_TO_TS[ext];
+  if (!rewrites) return [relPath];
+  const stem = relPath.slice(0, relPath.length - ext.length);
+  return [relPath, ...rewrites.map((rw) => stem + rw)];
+}
 
 /** Normalize a path to forward slashes so it matches the (relative) node set. */
 function toPosix(p: string): string {
@@ -68,23 +89,78 @@ function parseJsonc(text: string): any {
   }
 }
 
-/** Read compilerOptions.baseUrl + paths from the project's tsconfig.json. */
-function loadAliases(projectDir: string): Aliases {
-  let raw: string;
-  try {
-    raw = readFileSync(join(projectDir, "tsconfig.json"), "utf8");
-  } catch {
-    return NO_ALIASES;
+/**
+ * Follow a tsconfig `extends` chain, child-first. Returns each config's dir + its
+ * compilerOptions, so baseUrl/paths can be resolved relative to the file that DEFINES
+ * them (TS semantics). Depth-limited and cycle-guarded. Only local/relative `extends`
+ * is followed — extending a node_modules package config is out of scope (stops there).
+ */
+function tsconfigChain(startFile: string): Array<{ dir: string; co: any }> {
+  const chain: Array<{ dir: string; co: any }> = [];
+  const seen = new Set<string>();
+  let file = resolvePath(startFile);
+  for (let depth = 0; depth < 16; depth++) {
+    if (seen.has(file)) break;
+    seen.add(file);
+    let cfg: any;
+    try {
+      cfg = parseJsonc(readFileSync(file, "utf8"));
+    } catch {
+      break;
+    }
+    if (!cfg) break;
+    chain.push({ dir: dirname(file), co: cfg.compilerOptions ?? {} });
+    const ext = cfg.extends;
+    if (typeof ext !== "string") break; // array extends / no extends → stop
+    if (!ext.startsWith(".") && !isAbsolute(ext)) break; // node_modules package extends → skip
+    file = resolvePath(dirname(file), /\.json$/.test(ext) ? ext : `${ext}.json`);
   }
-  const co = parseJsonc(raw)?.compilerOptions;
-  if (!co) return NO_ALIASES;
+  return chain;
+}
 
-  const hasBaseUrl = typeof co.baseUrl === "string";
-  const baseUrl = hasBaseUrl ? toPosix(co.baseUrl).replace(/^\.?\/*/, "").replace(/\/+$/, "") : "";
+/**
+ * Resolve compilerOptions.baseUrl + paths for the project, following `extends` so a
+ * monorepo whose root tsconfig only extends a `tsconfig.base.json` (where baseUrl/paths
+ * actually live) still resolves aliases. baseUrl/paths are taken from the nearest config
+ * that defines each, relative to that config's own directory, then normalized to
+ * projectDir-relative space for the resolver.
+ */
+function loadAliases(projectDir: string): Aliases {
+  const chain = tsconfigChain(join(projectDir, "tsconfig.json"));
+  if (!chain.length) return NO_ALIASES;
+
+  // baseUrl: nearest (child-first) config that defines it, relative to its own dir.
+  // `explicitBaseUrl` gates baseUrl-relative BARE imports (a paths-only config must not
+  // enable them — TS only does bare-module baseUrl resolution with an explicit baseUrl).
+  let baseUrlAbs: string | null = null;
+  let explicitBaseUrl = false;
+  for (const { dir, co } of chain) {
+    if (typeof co.baseUrl === "string") {
+      baseUrlAbs = resolvePath(dir, co.baseUrl);
+      explicitBaseUrl = true;
+      break;
+    }
+  }
+  // paths: nearest config that defines them.
+  let pathsMap: Record<string, unknown> | null = null;
+  let pathsDir = projectDir;
+  for (const { dir, co } of chain) {
+    if (co.paths && typeof co.paths === "object") {
+      pathsMap = co.paths;
+      pathsDir = dir;
+      break;
+    }
+  }
+  // TS 4.1+: with no explicit baseUrl, path targets resolve relative to the defining config's dir.
+  if (baseUrlAbs === null && pathsMap) baseUrlAbs = resolvePath(pathsDir);
+  if (baseUrlAbs === null) return NO_ALIASES;
+
+  const baseUrl = toPosix(relative(projectDir, baseUrlAbs)).replace(/\/+$/, "");
+  const hasBaseUrl = explicitBaseUrl;
 
   const paths: Aliases["paths"] = [];
-  if (co.paths && typeof co.paths === "object") {
-    for (const [key, targets] of Object.entries(co.paths)) {
+  if (pathsMap) {
+    for (const [key, targets] of Object.entries(pathsMap)) {
       if (!Array.isArray(targets)) continue;
       paths.push({
         ...splitStar(key),
@@ -101,9 +177,11 @@ function underBase(baseUrl: string, rel: string): string {
 }
 
 function tryResolve(relPath: string, nodes: Set<string>): string | null {
-  for (const suffix of RESOLVE_SUFFIXES) {
-    const candidate = toPosix(relPath + suffix);
-    if (nodes.has(candidate)) return candidate;
+  for (const base of resolveBases(relPath)) {
+    for (const suffix of RESOLVE_SUFFIXES) {
+      const candidate = toPosix(base + suffix);
+      if (nodes.has(candidate)) return candidate;
+    }
   }
   return null;
 }
@@ -122,11 +200,65 @@ function exportTargets(value: unknown, out: string[]): void {
   }
 }
 
-/** Map every workspace package `name` → its dir, from the package.json files already walked. */
+/** Workspace globs declared by the repo root (package.json `workspaces` or pnpm-workspace.yaml). */
+function readWorkspaceGlobs(projectDir: string): string[] | null {
+  try {
+    const pkg = JSON.parse(readFileSync(join(projectDir, "package.json"), "utf8"));
+    const ws = pkg?.workspaces;
+    const globs = Array.isArray(ws) ? ws : Array.isArray(ws?.packages) ? ws.packages : null;
+    if (globs) return (globs as unknown[]).filter((g): g is string => typeof g === "string");
+  } catch {
+    // no/invalid package.json
+  }
+  try {
+    const doc = parseYaml(readFileSync(join(projectDir, "pnpm-workspace.yaml"), "utf8")) as {
+      packages?: unknown;
+    };
+    if (Array.isArray(doc?.packages)) {
+      return doc.packages.filter((g): g is string => typeof g === "string");
+    }
+  } catch {
+    // no pnpm-workspace.yaml
+  }
+  return null;
+}
+
+/** Compile a workspace dir glob (`packages/*`, `apps/**`) to a RegExp over a POSIX dir path. */
+function wsGlobToRe(glob: string): RegExp {
+  const clean = glob.replace(/\/+$/, "");
+  let re = "^";
+  for (let i = 0; i < clean.length; i++) {
+    if (clean.startsWith("**", i)) {
+      re += ".*";
+      i++;
+      continue;
+    }
+    const c = clean[i] as string;
+    re += c === "*" ? "[^/]*" : c.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`${re}$`);
+}
+
+/**
+ * Map every workspace package `name` → its dir. Only package.json files whose dir
+ * matches a declared workspace glob are indexed (plus the repo root); a repo with no
+ * `workspaces` field indexes only its root package.json — so a `package.json` sitting
+ * in fixtures/examples can no longer hijack a bare import by reusing a real package name.
+ * On duplicate names, the shallowest dir wins.
+ */
 function loadWorkspaces(projectDir: string, files: string[]): Map<string, WorkspacePkg> {
+  const globs = readWorkspaceGlobs(projectDir);
+  const res = globs ? globs.filter((g) => !g.startsWith("!")).map(wsGlobToRe) : null;
+
   const map = new Map<string, WorkspacePkg>();
+  const chosenDepth = new Map<string, number>();
   for (const rel of files) {
     if (rel !== "package.json" && !rel.endsWith("/package.json")) continue;
+    const dir = rel === "package.json" ? "" : rel.slice(0, -"/package.json".length);
+    // Non-root packages must match a declared workspace glob; with no workspaces
+    // declaration, only the root package is a real package.
+    if (dir !== "" && (!res || !res.some((re) => re.test(dir)))) continue;
+
     let pkg: any;
     try {
       pkg = JSON.parse(readFileSync(join(projectDir, rel), "utf8"));
@@ -134,8 +266,12 @@ function loadWorkspaces(projectDir: string, files: string[]): Map<string, Worksp
       continue;
     }
     if (typeof pkg?.name !== "string" || !pkg.name) continue;
-    const dir = rel === "package.json" ? "" : rel.slice(0, -"/package.json".length);
+
+    const depth = dir === "" ? 0 : dir.split("/").length;
+    const prev = chosenDepth.get(pkg.name);
+    if (prev !== undefined && prev <= depth) continue; // keep the shallowest
     map.set(pkg.name, { dir, pkg });
+    chosenDepth.set(pkg.name, depth);
   }
   return map;
 }
@@ -234,9 +370,27 @@ function resolveImport(
   return null;
 }
 
+// Skip parsing files that are almost certainly generated, not architecture: over this
+// size, or a minified/bundled basename. Parsing a multi-MB file in the WASM heap is slow
+// and pollutes conventions/ranking with non-source.
+const MAX_PARSE_BYTES = 1_500_000;
+const GENERATED_BASENAME = /\.(min|bundle)\.[cm]?jsx?$/i;
+
+function isParseable(projectDir: string, file: string): boolean {
+  const base = file.split("/").pop() ?? file;
+  if (GENERATED_BASENAME.test(base)) return false;
+  try {
+    return statSync(join(projectDir, file)).size <= MAX_PARSE_BYTES;
+  } catch {
+    return false;
+  }
+}
+
 /** Read content and extract tags for every supported file. */
 export async function buildGraph(projectDir: string, files: string[]): Promise<FileGraph> {
-  const supported = files.filter((f) => langForFile(f) !== null);
+  const candidates = files.filter((f) => langForFile(f) !== null);
+  const supported = candidates.filter((f) => isParseable(projectDir, f));
+  const skippedFiles = candidates.length - supported.length;
   const nodeSet = new Set(supported);
   const aliases = loadAliases(projectDir);
   const packages = loadWorkspaces(projectDir, files);
@@ -257,12 +411,18 @@ export async function buildGraph(projectDir: string, files: string[]): Promise<F
     set.add(to);
   };
 
+  let total = 0;
+  let resolved = 0;
   for (const file of supported) {
     for (const source of tags.get(file)!.imports) {
-      const resolved = resolveImport(file, source, nodeSet, aliases, packages);
-      if (resolved) add(file, resolved);
+      total++;
+      const target = resolveImport(file, source, nodeSet, aliases, packages);
+      if (target) {
+        resolved++;
+        add(file, target);
+      }
     }
   }
 
-  return { files: supported, importEdges, tags };
+  return { files: supported, importEdges, tags, importStats: { total, resolved, skippedFiles } };
 }

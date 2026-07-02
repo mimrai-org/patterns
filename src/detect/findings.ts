@@ -43,22 +43,22 @@ const pct = (share: number) => `${Math.round(share * 100)}%`;
 /** Edges that respect the layering (same layer or within `maxSkip` layers inward). */
 function countRespectedLayerEdges(
   graph: FileGraph,
-  layers: string[],
+  ranks: number[],
   model: LayerModel,
   maxSkip: number,
 ): number {
-  // Rank by position within the detected layering (see findLayerViolations).
-  const detectedRank = new Map(layers.map((l, i) => [l, i] as const));
+  // Compressed position among the distinct canonical ranks present (see findLayerViolations).
+  const compressed = new Map(ranks.map((r, i) => [r, i] as const));
+  const posOf = (file: string): number | undefined => {
+    const layer = model.fileLayer(file);
+    return layer === null ? undefined : compressed.get(model.layerRank(layer));
+  };
   let n = 0;
   for (const [from, tos] of graph.importEdges) {
-    const fl = model.fileLayer(from);
-    if (fl === null) continue;
-    const rf = detectedRank.get(fl);
+    const rf = posOf(from);
     if (rf === undefined) continue;
     for (const to of tos) {
-      const tl = model.fileLayer(to);
-      if (tl === null) continue;
-      const rt = detectedRank.get(tl);
+      const rt = posOf(to);
       if (rt === undefined) continue;
       if (rt >= rf && rt <= rf + maxSkip) n++;
     }
@@ -80,7 +80,7 @@ function convergences(
     out.push(`${d.count} files follow ${d.signal} (${pct(d.share)} of ${family(d.signal)})`);
   }
   if (intended.layering) {
-    const respected = countRespectedLayerEdges(graph, intended.layering.layers, model, maxSkip);
+    const respected = countRespectedLayerEdges(graph, intended.layering.ranks, model, maxSkip);
     out.push(`layering ${intended.layering.layers.join(" → ")} respected by ${respected} edge(s)`);
   }
   return out;
@@ -90,7 +90,7 @@ function convergences(
 function absences(intended: IntendedPattern, model: LayerModel): string[] {
   const out: string[] = [];
   if (!intended.layering) return out;
-  const ranks = intended.layering.layers.map((l) => model.layerRank(l)).sort((a, b) => a - b);
+  const ranks = intended.layering.ranks;
   const lo = ranks[0] as number;
   const hi = ranks[ranks.length - 1] as number;
   for (let r = lo + 1; r < hi; r++) {
@@ -138,5 +138,6 @@ export async function detectProject(projectDir: string, opts: DetectOptions = {}
     convergences: convergences(intended, graph, model, maxSkip, topConventions),
     divergences,
     absences: absences(intended, model),
+    importStats: graph.importStats,
   };
 }

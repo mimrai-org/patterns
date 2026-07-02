@@ -19,9 +19,11 @@ function stronglyConnected(files: string[], edges: Map<string, Set<string>>): st
   // iterative DFS to stay cycle-safe on large graphs.
   for (const root of files) {
     if (index.has(root)) continue;
-    const work: Array<{ node: string; next: number }> = [{ node: root, next: 0 }];
+    const work: Array<{ node: string; next: number; succs: string[] }> = [
+      { node: root, next: 0, succs: [] },
+    ];
     while (work.length > 0) {
-      const frame = work[work.length - 1] as { node: string; next: number };
+      const frame = work[work.length - 1] as { node: string; next: number; succs: string[] };
       const { node } = frame;
       if (frame.next === 0) {
         index.set(node, counter);
@@ -29,13 +31,16 @@ function stronglyConnected(files: string[], edges: Map<string, Set<string>>): st
         counter++;
         stack.push(node);
         onStack.add(node);
+        // Materialize successors ONCE per frame (not on every re-visit) — a node of
+        // degree d otherwise costs O(d²) in array spreads on hub/barrel files.
+        frame.succs = [...(edges.get(node) ?? new Set<string>())];
       }
-      const succs = [...(edges.get(node) ?? new Set<string>())];
+      const succs = frame.succs;
       if (frame.next < succs.length) {
         const to = succs[frame.next] as string;
         frame.next++;
         if (!index.has(to)) {
-          work.push({ node: to, next: 0 });
+          work.push({ node: to, next: 0, succs: [] });
         } else if (onStack.has(to)) {
           low.set(node, Math.min(low.get(node) as number, index.get(to) as number));
         }

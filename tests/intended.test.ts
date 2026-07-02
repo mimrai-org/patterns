@@ -59,6 +59,28 @@ describe("inferIntended", () => {
     expect(inferIntended(conventions, []).layering).toBeNull();
   });
 
+  it("collapses same-rank synonyms so two of them are not two layers — BUG-2", () => {
+    // service + facade are both rank-1 → one distinct layer → below minLayers(2).
+    const conventions: Convention[] = [
+      conv("suffix:service", 5),
+      conv("suffix:facade", 4),
+      conv("ext:.ts", 20),
+    ];
+    expect(inferIntended(conventions, []).layering).toBeNull();
+  });
+
+  it("dedupes same-rank synonyms in ranks when other layers are present — BUG-2", () => {
+    const conventions: Convention[] = [
+      conv("suffix:service", 5),
+      conv("suffix:facade", 4), // same rank as service (1)
+      conv("suffix:repository", 3), // rank 2
+      conv("ext:.ts", 20),
+    ];
+    const layering = inferIntended(conventions, []).layering;
+    expect(layering?.ranks).toEqual([1, 2]); // service+facade collapse to rank 1
+    expect(layering?.layers).toEqual(["service", "repository"]); // display names via nameAt
+  });
+
   it("keeps low-share signals only when count >= 3", () => {
     // family suffix total = 30; share of 'helper' (2/30) < 0.2 and count < 3 → dropped.
     const conventions: Convention[] = [

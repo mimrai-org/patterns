@@ -13,6 +13,11 @@ describe("parseArgs", () => {
     expect(strFlag(p, "skip")).toBe("gen");
   });
 
+  it("accepts a negative number as a flag value — BUG-14", () => {
+    const p = parseArgs(["--max-layer-skip", "-1"]);
+    expect(numFlag(p, "max-layer-skip")).toBe(-1);
+  });
+
   it("treats a bare --flag at the end as a boolean", () => {
     const p = parseArgs(["scan", "--verbose"]);
     expect(boolFlag(p, "verbose")).toBe(true);

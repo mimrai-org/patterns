@@ -17,7 +17,9 @@ const SECTIONS = ["structure", "rules", "recipes", "adrs"] as const;
  * the bundle (e.g. "../outside.md").
  */
 function unsafePath(rel: string, section: string): string | null {
-  if (!rel || isAbsolute(rel) || rel.includes("\\")) {
+  // Reject backslashes, POSIX-absolute paths, AND Windows drive-relative/absolute paths
+  // (`C:foo`, `C:\foo`) — node's isAbsolute is platform-dependent and won't flag `C:` on POSIX.
+  if (!rel || isAbsolute(rel) || rel.includes("\\") || /^[a-zA-Z]:/.test(rel)) {
     return "must be a relative POSIX path inside the bundle";
   }
   const parts = rel.split("/");
