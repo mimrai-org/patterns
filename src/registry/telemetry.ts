@@ -1,5 +1,5 @@
 import { apiBase } from "./catalog";
-import { parseRef } from "./ref";
+import { toIndexRef } from "./git-source";
 
 /**
  * Install telemetry (ADR-0001): a best-effort popularity ping the CLI sends
@@ -31,9 +31,10 @@ export async function pingInstall(ref: string): Promise<void> {
     debug("disabled via PATTERNS_TELEMETRY");
     return;
   }
-  const parsed = parseRef(ref);
-  if (!parsed) {
-    debug(`skipping unparseable ref "${ref}"`);
+  // Only remote refs are indexable — never leak a local/private path to the API.
+  const indexRef = toIndexRef(ref);
+  if (!indexRef) {
+    debug(`skipping non-indexable ref "${ref}"`);
     return;
   }
 
@@ -41,11 +42,11 @@ export async function pingInstall(ref: string): Promise<void> {
     const res = await fetch(`${apiBase()}/api/installs`, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ ref: parsed.ref }),
+      body: JSON.stringify({ ref: indexRef }),
       signal: AbortSignal.timeout(PING_TIMEOUT_MS),
     });
     // 404 = ref not indexed yet; that's an expected no-op, not a failure.
-    debug(`${parsed.ref} -> ${res.status}`);
+    debug(`${indexRef} -> ${res.status}`);
   } catch (err) {
     debug(`ping failed: ${err instanceof Error ? err.message : String(err)}`);
   }

@@ -1,14 +1,16 @@
+import { $ } from "bun";
 import { z } from "zod";
 import { apiBase } from "./catalog";
-import { parseRef } from "./ref";
+import { toIndexRef } from "./git-source";
 
 /**
- * Publish client (ADR-0001): register a pattern in the hosted Index by ref. The
- * server never receives pattern content — it fetches the `patterns.yaml` from
- * the ref itself, validates it, and upserts a derived row. Open + rate-limited,
- * no auth, so the client sends only the ref.
+ * Publish client (ADR-0001, amended): register a pattern in the hosted Index by
+ * ref. The server never receives pattern content — it fetches the `patterns.yaml`
+ * from the ref, validates it, and upserts a derived row. Publishing now proves you
+ * control the repo: we send the user's GitHub token and the server checks push
+ * access, so send `Authorization: Bearer <token>` plus the ref and force flag.
  *
- *   POST {apiBase}/api/patterns { "ref": "owner/repo" | "owner/repo/sub" }
+ *   POST {apiBase}/api/patterns { "ref": "owner/repo" | "owner/repo/sub", "force": bool }
  *   -> 201 { name, ref, version, stack, installs }
  */
 
@@ -20,7 +22,7 @@ export interface PublishResult {
   installs: number;
 }
 
-/** Raised with a user-facing message when publish is rejected (bad ref, no manifest, etc.). */
+/** Raised with a user-facing message when publish is rejected (bad ref, no auth, etc.). */
 export class PublishError extends Error {}
 
 const resultSchema = z.object({
@@ -31,10 +33,29 @@ const resultSchema = z.object({
   installs: z.number().default(0),
 });
 
-export async function publish(ref: string): Promise<PublishResult> {
-  const parsed = parseRef(ref);
-  if (!parsed) {
+/** The user's GitHub token: env first (GITHUB_TOKEN/GH_TOKEN), else `gh auth token`. */
+async function githubToken(): Promise<string | null> {
+  const env = (process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "").trim();
+  if (env) return env;
+  try {
+    const out = await $`gh auth token`.quiet().text();
+    return out.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function publish(ref: string, opts: { force?: boolean } = {}): Promise<PublishResult> {
+  const indexRef = toIndexRef(ref);
+  if (!indexRef) {
     throw new PublishError(`invalid ref "${ref}" — expected owner/repo or owner/repo/sub`);
+  }
+
+  const token = await githubToken();
+  if (!token) {
+    throw new PublishError(
+      "no GitHub token found — run `gh auth login` or set GITHUB_TOKEN (publish must verify you control the repo)",
+    );
   }
 
   const url = `${apiBase()}/api/patterns`;
@@ -42,8 +63,12 @@ export async function publish(ref: string): Promise<PublishResult> {
   try {
     res = await fetch(url, {
       method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ ref: parsed.ref }),
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json",
+        authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ ref: indexRef, force: opts.force ?? false }),
     });
   } catch (err) {
     throw new PublishError(
@@ -52,11 +77,15 @@ export async function publish(ref: string): Promise<PublishResult> {
   }
 
   if (!res.ok) {
-    // The server returns { error } for every failure shape (400/404/422/429/502).
+    // Our API returns { error } for every failure it owns (400/401/403/409/422/429/502).
     const message = await res
       .json()
       .then((b) => (b as { error?: unknown })?.error)
       .catch(() => undefined);
+    // A 404 with no JSON error is the platform, not our route: the index isn't deployed.
+    if (res.status === 404 && typeof message !== "string") {
+      throw new PublishError(`no catalog available yet at ${apiBase()} — the index isn't deployed`);
+    }
     throw new PublishError(
       typeof message === "string" ? message : `publish failed: ${res.status} ${res.statusText}`,
     );

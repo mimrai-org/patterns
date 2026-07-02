@@ -53,6 +53,10 @@ introduce an import that a `boundaries` rule forbids**. If following the pattern
 what the user asked, surface the conflict — don't silently break the architecture or silently ignore
 the request.
 
+After you place code, run **`patterns check`** — it verifies the repo's imports against every
+installed pattern's declared boundaries and exits non-zero on a violation, so you (or CI) catch a
+forbidden import you introduced before it lands.
+
 If the pattern is `shareable` (see `scope`), its docs use role placeholders like `<Entity>` or
 `*.service.ts` instead of real names — map each placeholder to this repo's actual names as you apply
 it. An `internal` pattern already uses concrete names; use them as written.

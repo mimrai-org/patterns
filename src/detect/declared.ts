@@ -78,21 +78,27 @@ export function findBoundaryViolations(graph: FileGraph, rules: BoundaryRule[]):
 
 /**
  * Load declared boundaries from a `patterns.yaml` file (or a bundle dir containing
- * one). Returns [] when the file is absent or carries no boundaries — so `detect`
- * can auto-read the repo root without erroring when there's nothing to enforce.
- * Throws (via zod) when the boundaries block is present but malformed.
+ * one). By default returns [] when the file is absent or carries no boundaries — so
+ * an auto-read of the repo root never errors when there's nothing to enforce.
+ * Throws (via zod) when a boundaries block is present but malformed.
+ *
+ * `strict: true` also throws when the path itself doesn't exist / has no
+ * patterns.yaml — for an *explicit* `--boundaries <path>`, where a typo'd or moved
+ * file must surface as an error instead of silently disabling enforcement.
  */
-export function loadBoundaries(fileOrDir: string): BoundaryRule[] {
+export function loadBoundaries(fileOrDir: string, opts: { strict?: boolean } = {}): BoundaryRule[] {
   let file = fileOrDir;
   try {
     if (statSync(fileOrDir).isDirectory()) file = join(fileOrDir, "patterns.yaml");
   } catch {
+    if (opts.strict) throw new Error(`boundaries file not found: ${fileOrDir}`);
     return []; // path does not exist
   }
   let raw: string;
   try {
     raw = readFileSync(file, "utf8");
   } catch {
+    if (opts.strict) throw new Error(`boundaries file not found: ${file}`);
     return []; // no patterns.yaml here
   }
   const doc = parseYaml(raw) as { boundaries?: unknown } | null;

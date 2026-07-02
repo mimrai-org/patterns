@@ -2,6 +2,7 @@ import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONSUME_SKILL, SKILL_INSTALL_DIR } from "../core/bundle";
+import { safeCopyFilter } from "./copy";
 
 /** Absolute path to the consume skill that ships with this tool. */
 function consumeSkillSource(): string {
@@ -24,6 +25,6 @@ export function installConsumeSkill(projectDir: string): string | null {
   const dest = join(projectDir, SKILL_INSTALL_DIR, CONSUME_SKILL);
   mkdirSync(dirname(dest), { recursive: true });
   rmSync(dest, { recursive: true, force: true });
-  cpSync(src, dest, { recursive: true });
+  cpSync(src, dest, { recursive: true, filter: safeCopyFilter });
   return dest;
 }

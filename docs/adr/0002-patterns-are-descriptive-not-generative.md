@@ -6,6 +6,10 @@ We chose this over a generative/boilerplate model (which would scaffold `src/dom
 
 This is worth recording because it is genuinely surprising: every comparable tool (create-next-app, shadcn add, yeoman) writes source. A contributor will be tempted to "add scaffolding." If we ever do, it must stay an opt-in convenience (`--scaffold`) layered on top — the default and the conceptual core remain descriptive.
 
+## Amendment (ADR-0010)
+
+The specific footprint above ("`.patterns/<name>/` and the root `AGENTS.md` router") is now broader: since [ADR-0010](0010-consume-skill-and-multi-format-agent-integration.md), install also writes the consume skill to `.claude/skills/consume/` and a managed block into `CLAUDE.md`, `.cursor/rules/patterns.mdc`, and `.github/copilot-instructions.md`. These are all **agent-instruction files**, never source — the descriptive-not-generative invariant is unchanged; only the set of passive files written grew.
+
 ## Status
 
-accepted
+accepted, then amended (see Amendment)

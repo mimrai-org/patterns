@@ -44,7 +44,7 @@ export async function publishCmd(args: string[]): Promise<void> {
   try {
     const resolvedRef = ref ?? (await detectRef());
     if (!ref) console.log(`detected ref ${resolvedRef}`);
-    result = await publish(resolvedRef);
+    result = await publish(resolvedRef, { force });
   } catch (err) {
     // Both PublishError and detectRef failures carry a user-facing message.
     if (err instanceof Error) {

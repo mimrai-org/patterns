@@ -47,9 +47,13 @@ _Avoid_: expecting `emit` to author the prose (the agent writes the docs; `emit`
 v1 CLI verb — checks a bundle's integrity: `patterns.yaml` parses, the required files exist, and every rich-index path points at a real file confined inside its own section. The LLM-free correctness gate behind `add` and the author's loop.
 _Avoid_: confusing it with `detect` (validate checks a *bundle* is well-formed; detect analyzes a *source repo*'s architecture)
 
+**check**:
+CLI verb — the consumer-side enforcement of the boundaries an installed pattern declares. Unions the `boundaries` of every pattern under `.patterns/` and checks them against the repo's real import graph, exiting non-zero on any forbidden import — so it gates a pre-commit hook or CI. Deterministic, LLM-free. See [[ADR-0012]].
+_Avoid_: confusing it with `detect` (`detect` emits a findings-JSON reflexion diff for the authoring grill; `check` is a pass/fail gate in the repo that installed the pattern) or with `validate` (that checks a *bundle*; `check` checks a *consumer repo*'s imports)
+
 **Artifact**:
-The layer that materializes a pattern *into* a target project — creates the folders, writes the `AGENTS.md` router, scaffolds files. The output/outbound side, and the inverse of the inbound Extract flow. ("Artifacts" = the files it writes.)
-_Avoid_: using "artifact" to mean the pattern bundle itself (that's a Pattern)
+The layer that materializes a pattern *into* a target project — creates `.patterns/<name>/`, writes the knowledge bundle files, and writes the `AGENTS.md` router. The output/outbound side, and the inverse of the inbound Extract flow. ("Artifacts" = the files it writes.)
+_Avoid_: using "artifact" to mean the pattern bundle itself (that's a Pattern); saying it "scaffolds" (it writes guidance, never source — see **Materialize** and [[ADR-0002]])
 
 **Registry**:
 The layer that moves patterns between the local machine and the wider ecosystem. Two concerns, split deliberately (see [[ADR-0001]]): **distribution** (`add`/`update`) is git-native with no backend — resolve a ref like `owner/repo` straight from git; **discovery** (`find`/`publish`) is a thin client to a hosted API at patterns.directory. A discovery result's `ref` feeds straight back into git-native `add`.

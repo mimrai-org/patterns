@@ -2,6 +2,7 @@ import { init } from "./init";
 import { add } from "./add";
 import { list } from "./list";
 import { remove } from "./remove";
+import { check } from "./check";
 import { validate } from "./validate";
 import { scan } from "./scan";
 import { detect } from "./detect";
@@ -10,6 +11,7 @@ import { find } from "./find";
 import { update } from "./update";
 import { publishCmd } from "./publish";
 import { sync } from "./sync";
+import { boolFlag, firstPositional, parseArgs } from "./args";
 import { COMMAND_HELP, USAGE } from "./help";
 
 export async function run(argv: string[]): Promise<void> {
@@ -30,14 +32,19 @@ export async function run(argv: string[]): Promise<void> {
   switch (command) {
     case "init":
       return init(args);
-    case "add":
-      requireArg(command, args[0], "ref");
-      return add(args[0]!);
+    case "add": {
+      const p = parseArgs(args, { booleans: ["yes"] });
+      const ref = firstPositional(p);
+      requireArg(command, ref, "ref");
+      return add(ref!, process.cwd(), { yes: boolFlag(p, "yes") });
+    }
     case "list":
       return list();
     case "remove":
       requireArg(command, args[0], "name");
       return remove(args[0]!);
+    case "check":
+      return check(args);
     case "sync":
       return sync(args[0]);
     case "validate":
@@ -48,9 +55,12 @@ export async function run(argv: string[]): Promise<void> {
       return detect(args);
     case "emit":
       return emit(args[0]);
-    case "find":
-      requireArg(command, args[0], "query");
-      return find(args[0]!);
+    case "find": {
+      const p = parseArgs(args, {});
+      const query = p.positionals.join(" ").trim();
+      requireArg(command, query || undefined, "query");
+      return find(query);
+    }
     case "update":
       return update(args[0]);
     case "publish":

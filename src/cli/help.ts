@@ -14,6 +14,7 @@ v1
   add <ref>          fetch a pattern from a git ref and install it (descriptive only)
   list               list patterns installed in this project
   remove <name>      uninstall a pattern
+  check [path]       verify the repo's imports respect installed patterns' boundaries
   sync [dir]         install the consume skill + wire the agent files (AGENTS.md,
                      CLAUDE.md, Cursor, Copilot) to follow installed patterns
   validate [path]    check patterns.yaml + that the rich index matches real files
@@ -89,6 +90,7 @@ Arguments:
 Options:
   --version <semver>        starting manifest version (default: 0.1.0)
   --description <text>      one-line description (default: a TODO placeholder)
+  --force                   overwrite an existing bundle at the target directory
   -h, --help                show this help
 `;
 
@@ -132,13 +134,23 @@ in a .origin sidecar so \`update\` can refresh it. Then wires the agent integrat
 block in AGENTS.md, CLAUDE.md, the Cursor rule, and the Copilot instructions, so any agent
 follows the installed patterns. Hand-edited content outside the markers is preserved.
 
+Before writing, it prints where the pattern came from (owner/repo@<commit>) and its
+scope, and records the resolved commit SHA in .origin so installs are reproducible and
+\`update\` can detect real changes. An unpinned ref (no #tag/#sha) asks for confirmation on
+a TTY — pin the ref, or pass --yes to skip the prompt in CI.
+
 Arguments:
   ref                       a git locator, e.g. owner/repo, owner/repo#tag,
                             owner/repo/subdir, host.tld/owner/repo, or a local ./path
                             (default host: github.com)
 
-Sends a best-effort, opt-out install ping after a successful install
-(PATTERNS_TELEMETRY=0 to disable); it never blocks or breaks the install.
+Options:
+  --yes                     skip the unpinned-ref confirmation prompt
+  -h, --help                show this help
+
+Sends a best-effort, opt-out install ping after a successful install of a remote ref
+(PATTERNS_TELEMETRY=0 to disable; local paths are never pinged); it never blocks or breaks
+the install.
 `;
 
 const SYNC_HELP = `patterns sync [dir] — install the consume skill + wire the agent files
@@ -171,6 +183,23 @@ Arguments:
   name                      installed pattern name
 `;
 
+const CHECK_HELP = `patterns check [path] — verify imports respect installed patterns' boundaries
+
+Unions the declared \`boundaries:\` (glob from→to forbid rules) of every installed pattern
+under .patterns/ and checks them against the repo's real import graph. Prints each
+violation and exits non-zero if any — so it can gate a pre-commit hook or CI. This is the
+consumer-side enforcement of the architecture a pattern encodes. No LLM, no network.
+
+Arguments:
+  path                      repo to check (default: current directory)
+
+Options:
+  --include-tests           check test files too (default: tests are excluded)
+  --test-dir <name,...>     extra directory names treated as tests
+  --skip <name,...>         extra directory names to skip from the walk
+  -h, --help                show this help
+`;
+
 const FIND_HELP = `patterns find <query> — search the patterns.directory catalog
 
 Queries the hosted patterns.directory search API and prints each match's ref, ready to
@@ -199,6 +228,11 @@ patterns.yaml from the ref itself (no content is uploaded). The ref is optional 
 omitted it is inferred from the current git repo (origin remote + the patterns.yaml
 location). Distribution stays git-native; the index is a discovery cache.
 
+Authentication: publishing proves you control the repo. The CLI sends your GitHub token
+(from \`gh auth token\`, or the GITHUB_TOKEN / GH_TOKEN env var) and the server verifies you
+have push access to the ref's repo. Run \`gh auth login\` first if you use neither env var.
+A \`name\` is reserved to the first owner who publishes it (first-claim namespace).
+
 Scope guard: a pattern's patterns.yaml carries scope: internal | shareable. publish
 refuses an internal-scope pattern — a house style that may contain business nomenclature.
 Generalize it to a shareable (domain-agnostic) bundle first, or override with --force.
@@ -221,6 +255,7 @@ export const COMMAND_HELP: Record<string, string> = {
   add: ADD_HELP,
   list: LIST_HELP,
   remove: REMOVE_HELP,
+  check: CHECK_HELP,
   sync: SYNC_HELP,
   find: FIND_HELP,
   update: UPDATE_HELP,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isSafeName } from "./names";
 
 /**
  * The patterns.yaml contract — the only structured file in a pattern.
@@ -18,7 +19,13 @@ export const boundarySchema = z.object({
 export type BoundaryRule = z.infer<typeof boundarySchema>;
 
 export const manifestSchema = z.object({
-  name: z.string().min(1),
+  // `name` decides where the bundle is written/deleted (.patterns/<name>/) and
+  // comes from an untrusted ref, so it must be a single safe path segment — no
+  // separators, no `..`. Rejected here, before any IO in add/update. See [[names]].
+  name: z
+    .string()
+    .min(1)
+    .refine(isSafeName, "name must be a safe path segment (letters, digits, . _ -; no '/' or '..')"),
   version: z.string().min(1),
   description: z.string().min(1),
 
@@ -50,4 +57,8 @@ export type PatternScope = PatternManifest["scope"];
 export interface Pattern {
   manifest: PatternManifest;
   root: string;
+  /** Commit SHA the ref resolved to (git installs only); enables SHA-pinned `.origin`. */
+  sha?: string;
+  /** Disposable clone dir to remove after materialize (git installs only). */
+  tmpRoot?: string;
 }

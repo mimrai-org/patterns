@@ -17,8 +17,21 @@ export const BUNDLE_FILES = ["patterns.yaml", "README.md", "AGENTS.md"] as const
 /** Where installed patterns live inside a target project. */
 export const INSTALL_DIR = ".patterns";
 
-/** Sidecar inside an installed bundle recording the ref it was installed from (for `update`). */
+/** Sidecar inside an installed bundle recording where it came from (for `update`). */
 export const ORIGIN_FILE = ".origin";
+
+/**
+ * Contents of the `.origin` sidecar: the ref a pattern was installed from plus the
+ * commit it resolved to, so `update` can re-resolve and detect real changes (and
+ * so an install is auditable/reproducible). Written as JSON; older installs may
+ * hold a bare ref string, handled on read.
+ */
+export interface Origin {
+  ref: string;
+  /** Commit SHA the ref resolved to at install time; absent for local installs. */
+  sha?: string;
+  resolvedAt?: string;
+}
 
 /** The agent's entry point, written at the target project root. */
 export const ROUTER_FILE = "AGENTS.md";

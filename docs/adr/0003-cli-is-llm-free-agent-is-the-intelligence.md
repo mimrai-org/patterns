@@ -9,6 +9,10 @@ We chose this over embedding an LLM (which would give richer one-shot `scan` out
 
 This is worth recording because it is surprising: a tool that "drafts architectures" and is "for agents" sounds like it should be AI-powered. A contributor will be tempted to add a model to `scan` or a generative `use`. If we ever do, it must be an optional layer over the deterministic core — the CLI must always work with zero credentials.
 
+## Amendment (ADR-0010, `check`)
+
+The "passive files (`AGENTS.md` + `.patterns/`)" description of consumption is now the fuller set from [ADR-0010](0010-consume-skill-and-multi-format-agent-integration.md): the consume skill plus a managed block in `AGENTS.md`, `CLAUDE.md`, the Cursor rule, and the Copilot instructions — still passive, still LLM-free. The new `check` verb (unions installed patterns' boundaries and fails on a violating import) reinforces this ADR: enforcement is deterministic and in the CLI; adjudicating *whether* a coupling is acceptable remains the agent's job.
+
 ## Status
 
-accepted
+accepted, then amended (see Amendment)

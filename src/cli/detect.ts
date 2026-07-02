@@ -23,7 +23,8 @@ export async function detect(args: string[] = []): Promise<void> {
   const explicit = strFlag(p, "boundaries");
   let boundaries: BoundaryRule[] = [];
   if (explicit) {
-    boundaries = loadBoundaries(explicit); // surface a malformed explicit spec
+    // Explicit path: a missing/typo'd file is an error, not a silent no-op.
+    boundaries = loadBoundaries(explicit, { strict: true });
   } else {
     try {
       boundaries = loadBoundaries(path); // auto-read repo-root patterns.yaml, if any

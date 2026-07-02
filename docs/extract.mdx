@@ -11,9 +11,10 @@ replicate. This page documents the `extract` flow end to end: the four phases, t
 functions behind each, the CLI verbs and their flags, and the reasoning behind every piece.
 
 > **The thesis.** The AI agent is the protagonist: it reads the repo directly and *that* understanding
-> is authoritative. The CLI is deterministic plumbing — no LLM, no network — that produces and moves
-> structured files. The verbs `scan` / `detect` / `emit` are **optional accelerators** the agent may
-> invoke, never a mandatory pipeline or the source of truth.
+> is authoritative. The CLI is deterministic plumbing that produces and moves structured files. The
+> extract verbs `scan` / `detect` / `emit` run with **no LLM and no network** and are **optional
+> accelerators** the agent may invoke, never a mandatory pipeline or the source of truth. (Distribution
+> verbs — `add`, `find`, `publish` — do use the network: git and the patterns.directory index.)
 
 Everything else follows from that: if an opinion can be supplied by the agent, it is not hardcoded —
 it is exposed as a flag.
@@ -152,7 +153,7 @@ to the agent.
 
 `run(argv)` handles global help (no command, or `-h` / `--help`), then per-command help
 (`<command> --help` prints its page **before the command touches stdin or disk** — which killed the
-misleading `not a directory: --help`), then a `switch` over the ten commands.
+misleading `not a directory: --help`), then a `switch` over the commands.
 
 ### Flags reference
 

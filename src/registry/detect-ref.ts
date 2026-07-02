@@ -61,11 +61,32 @@ async function originUrl(cwd: string): Promise<string | null> {
   }
 }
 
-/** Extract `owner/repo` from any common remote URL form (https, ssh, scp-style). */
+/**
+ * Extract the install ref from any common remote URL form (https, ssh, scp-style),
+ * preserving both the host (as a leading segment when it isn't github.com, so a
+ * GitLab/other origin isn't silently attributed to GitHub) and every path segment
+ * (so a nested path isn't truncated to the last two). Returns null if it can't find
+ * at least `owner/repo`.
+ *
+ * Note: this keeps all path segments verbatim; disambiguating a GitLab subgroup
+ * from a repo subdir is not something a remote URL alone can express, so hosts with
+ * subgroups may need an explicit ref to `publish`.
+ */
 export function parseOriginUrl(url: string): string | null {
-  const match = url.trim().replace(/\/+$/, "").match(/([^/:]+)\/([^/]+?)(?:\.git)?$/);
-  if (!match) return null;
-  return `${match[1]}/${match[2]}`;
+  const cleaned = url.trim().replace(/\.git$/, "").replace(/\/+$/, "");
+
+  // URL form first: scheme://[user@]host/owner/…/repo  (so "https" isn't read as a host)
+  let m = cleaned.match(/^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]+@)?([^/]+)\/(.+)$/i);
+  // scp-style: [user@]host:owner/…/repo
+  if (!m) m = cleaned.match(/^(?:[^@]+@)?([^/:]+):(.+)$/);
+  if (!m) return null;
+
+  const host = m[1]!;
+  const segments = m[2]!.split("/").filter(Boolean);
+  if (segments.length < 2) return null;
+
+  const path = segments.join("/");
+  return host === "github.com" ? path : `${host}/${path}`;
 }
 
 /**

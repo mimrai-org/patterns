@@ -13,10 +13,11 @@ patterns/
 │   └── patterns.ts            # CLI entry (#!/usr/bin/env bun) → run(argv) in src/cli
 ├── src/
 │   ├── core/                  # the patterns.yaml contract — depended on by every layer
-│   │   ├── schema.ts          # PatternManifest (+ scope) + boundarySchema (zod); Pattern interface
+│   │   ├── schema.ts          # PatternManifest (+ scope, safe name) + boundarySchema (zod); Pattern interface
 │   │   ├── parse.ts           # parseManifest / serializeManifest (MANIFEST_FILE = patterns.yaml)
-│   │   ├── bundle.ts          # bundle layout + install constants: BUNDLE_DIRS/FILES, INSTALL_DIR,
-│   │   │                       #   ROUTER_FILE, AGENT_FILES, MARKER_*, CONSUME_SKILL, SKILL_INSTALL_DIR
+│   │   ├── bundle.ts          # bundle layout + install constants + Origin (.origin sidecar shape)
+│   │   ├── names.ts           # isSafeName / isInside — safe path-segment + containment guards
+│   │   ├── sanitize.ts        # sanitizeInline — strip escapes/newlines/markers from untrusted text
 │   │   └── validate.ts        # validatePattern → Issue[] (required files + path-safe rich index)
 │   ├── scanner/               # Fase 1 (scan) — deterministic structure map
 │   │   ├── inventory.ts       # tree walk → FolderNode + listFiles + detectConventions + isTestFile
@@ -46,15 +47,16 @@ patterns/
 │   │   ├── ref.ts             # client mirror of the server's ref parser
 │   │   └── installed.ts       # listInstalled → InstalledPattern[] (read .patterns/ in the current repo)
 │   ├── artifact/              # pattern → project files (descriptive only)
-│   │   ├── materialize.ts     # write .patterns/<name>/ into target project
+│   │   ├── materialize.ts     # write .patterns/<name>/ (safe-name + containment guards) + writeOrigin
+│   │   ├── copy.ts            # safeCopyFilter — skip symlinks / .git / node_modules on copy
 │   │   ├── skill.ts           # installConsumeSkill: copy skills/consume → .claude/skills/<consume>/
-│   │   ├── router.ts          # write the managed block into every agent file + syncAgents (skill + blocks)
-│   │   └── remove.ts          # unmaterialize: delete bundle (caller re-syncs agent files)
+│   │   ├── router.ts          # write the managed block (short pointer) into every agent file + syncAgents
+│   │   └── remove.ts          # unmaterialize: delete bundle (safe-name guarded; caller re-syncs)
 │   └── cli/                   # one file per command + shared parsing/help, wired by index.ts
 │       ├── index.ts           # run(argv): global + per-command --help, then dispatch
 │       ├── args.ts            # parseArgs + strFlag/numFlag/listFlag/boolFlag/firstPositional
 │       ├── help.ts            # USAGE (global) + COMMAND_HELP (per-command — documents flags + defaults)
-│       ├── init.ts  add.ts  list.ts  remove.ts  sync.ts  validate.ts      # v1
+│       ├── init.ts  add.ts  list.ts  remove.ts  check.ts  sync.ts  validate.ts   # v1
 │       └── scan.ts  detect.ts  emit.ts  find.ts  update.ts  publish.ts   # v2
 ├── skills/
 │   ├── extract/               # the extract (produce) Agent Skill (SKILL.md + grilling.md + GENERALIZATION.md + FORMAT docs)
@@ -123,24 +125,27 @@ emitBundle(manifest: PatternManifest, dir: string): Issue[]   // scaffold + writ
 
 ### registry
 ```ts
-interface PatternSource { resolve(ref: string): Promise<Pattern> }   // ADR-0001
-class GitSource implements PatternSource { /* parseRef → fetch → bundle */ }
+interface PatternSource { resolve(ref: string): Promise<Pattern> }   // ADR-0001; Pattern carries sha + tmpRoot
+class GitSource implements PatternSource { /* parseRef → clone (SHA-pinned) → bundle */ }
 parseRef(ref: string): ParsedRef                                     // owner/repo[/subdir][#ref] | host.tld/... | ./local
-listInstalled(dir: string): InstalledPattern[]                      // { name, version, manifest, path, origin? }
+toIndexRef(ref: string): string | null                              // canonical owner/repo[/sub] for publish/telemetry (null = local)
+disposeClone(p: Pattern): void                                       // remove the disposable clone dir after materialize
+listInstalled(dir: string): InstalledPattern[]                      // { name, version, manifest, path, origin? } (origin = { ref, sha? })
 search(query: string): Promise<CatalogEntry[]>                      // v2 — hosted catalog (patterns.directory)
-publish(ref: string): Promise<PublishResult>                        // v2 — register in the hosted index
+publish(ref: string, opts?: { force? }): Promise<PublishResult>    // v2 — register in the hosted index (sends the GitHub token)
 detectRef(cwd?: string): Promise<string>                            // v2 — infer ref from the current git repo
 findManifestDir(cwd: string, stop?: string): string | null          // v2 — locate the local patterns.yaml (publish scope guard reuses it)
-pingInstall(ref: string): Promise<void>                             // v2 — opt-out install telemetry (best-effort)
+pingInstall(ref: string): Promise<void>                             // v2 — opt-out install telemetry (best-effort; skips local refs)
 ```
 
 ### artifact
 ```ts
-materialize(p: Pattern, dir: string): string              // write .patterns/<name>/ ONLY (returns its path)
+materialize(p: Pattern, dir: string): string              // write .patterns/<name>/ ONLY, safe-name + containment guarded, symlink/.git-filtered
+writeOrigin(name: string, origin: Origin, dir: string): void  // record { ref, sha? } in the .patterns/<name>/.origin sidecar
 installConsumeSkill(dir: string): string | null           // copy skills/consume → .claude/skills/ (null if source absent)
 writeRouter(dir: string): string[]                        // write the managed block into every AGENT_FILES (returns them)
 syncAgents(dir: string): { skill: string | null; files: string[] }  // installConsumeSkill + writeRouter (ADR-0010)
-unmaterialize(name: string, dir: string): void
+unmaterialize(name: string, dir: string): void            // safe-name + containment guarded delete
 ```
 
 ## Command → layer wiring
@@ -153,6 +158,7 @@ Commands take flags parsed by `cli/args.ts`; `cli/help.ts` is the source of trut
 | `add <ref>`                                              | v1 | registry.GitSource.resolve → core.validatePattern (gate on error-level issues) → artifact.materialize + syncAgents (skill + agent files) (+ best-effort registry.pingInstall) |
 | `list`                                                   | v1 | registry.listInstalled |
 | `remove <name>`                                          | v1 | artifact.unmaterialize → artifact.syncAgents (drop the entry, keep the skill) |
+| `check [path]` `[--include-tests --skip …]`              | v1 | registry.listInstalled → union boundaries → scanner.buildGraph → detect.findBoundaryViolations (non-zero exit on any) |
 | `sync [dir]`                                             | v1 | artifact.syncAgents — (re)install the consume skill + (re)write the agent files (no pattern install) |
 | `validate [path]`                                        | v1 | core.validatePattern |
 | `scan [path]` `[--limit --conventions-limit --skip]`     | v2 | scanner.scanProject → ScanFindings JSON (stdout) |
