@@ -174,7 +174,6 @@ describe("patterns check (WS-5)", () => {
     writeFileSync(join(proj, "src", "controller.ts"), 'import { x } from "./repo";\nexport const c = x;\n');
     writeFileSync(join(proj, "src", "repo.ts"), "export const x = 1;\n");
 
-    const prev = process.exitCode;
     process.exitCode = 0;
     await check([proj]);
     expect(process.exitCode).toBe(1);
@@ -183,7 +182,7 @@ describe("patterns check (WS-5)", () => {
     process.exitCode = 0;
     await check([proj]);
     expect(process.exitCode).toBe(0);
-    process.exitCode = prev;
+    process.exitCode = 0;
   });
 });
 
