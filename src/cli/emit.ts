@@ -1,5 +1,7 @@
 import { manifestSchema } from "../core/schema";
 import { emitBundle } from "../emit/bundle";
+import { patternTitle } from "../core/metadata";
+import { sanitizeInline } from "../core/sanitize";
 
 /**
  * Fase 4 (`emit`) — read a manifest spec (JSON) from stdin, scaffold the bundle at
@@ -48,7 +50,10 @@ export async function emit(dir = process.cwd()): Promise<void> {
     `${manifest.structure.length} structure / ${manifest.rules.length} rules / ` +
     `${manifest.recipes.length} recipes / ${manifest.adrs.length} adrs` +
     (manifest.boundaries.length ? ` / ${manifest.boundaries.length} boundaries` : "");
-  console.log(`✓ ${manifest.name}@${manifest.version} (${manifest.scope}) — ${counts} → ${dir}`);
+  console.log(
+    `✓ ${sanitizeInline(patternTitle(manifest))} (${manifest.name})@${manifest.version} ` +
+      `(${manifest.scope}) — ${counts} → ${dir}`,
+  );
 
   // Remind the author that a house pattern is not publishable as-is, so they don't
   // discover the publish guard only after pushing. (shareable bundles say nothing.)

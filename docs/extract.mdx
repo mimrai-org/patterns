@@ -116,9 +116,14 @@ never auto-generates an uncurated bundle (an auto-generated bundle performs wors
 - `emit/bundle.ts` — `emitBundle`: scaffolds the dir, `serializeManifest` (`patterns.yaml`), then
   `validatePattern` to `Issue[]`.
 - `cli/emit.ts` — reads the manifest JSON from **stdin** (an `isTTY` guard prevents a silent hang),
-  calls `emitBundle`, and prints an inventory line (`name@version (scope) — N structure / N rules / ... / N boundaries -> dir`).
+  calls `emitBundle`, and prints an inventory line (`title (name)@version (scope) — N structure / N rules / ... / N boundaries -> dir`).
   The manifest carries `scope: internal | shareable` (default `internal`); emit tags the bundle with it
   and reminds the author that a `shareable` bundle is the one `publish` will accept.
+
+Schema v2 separates the immutable `name` from the human `title` and requires explicit discovery
+metadata: `category`, `targets`, `languages`, `frameworks`, `runtimes`, `tags`, `aliases`, and `related`.
+An empty explicit facet means agnostic; a missing field belongs to a legacy v1 manifest and means
+unknown. `stack` remains populated for older clients. Unknown additive fields survive parse/serialize.
 
 ```sh
 cat manifest.json | patterns emit ./my-pattern    # scaffold + write patterns.yaml + validate
@@ -208,8 +213,9 @@ persistent project config).
 
 ## Supporting layers (context, not part of `extract`)
 
-- **`core/`** — the `patterns.yaml` contract: `schema.ts` (`PatternManifest` incl. `scope` + `boundarySchema`),
-  `parse.ts` (`parseManifest` / `serializeManifest`), `bundle.ts` (layout constants), `validate.ts`
+- **`core/`** — the `patterns.yaml` contract: `schema.ts` (v1/v2 `PatternManifest`, discovery metadata,
+  `boundarySchema`), `metadata.ts` (human-title fallback), `parse.ts` (`parseManifest` /
+  `serializeManifest`), `bundle.ts` (layout constants), `validate.ts`
   (`validatePattern` checks required files + a path-confined, existing rich index).
 - **`registry/`** — git-native transport:
   `GitSource.resolve` / `parseRef`, `listInstalled`; discovery (`find`/`publish`) is a thin client to the hosted patterns.directory API. `publish` refuses an `internal`-scope pattern (a local scope guard) before POSTing the ref.

@@ -2,8 +2,8 @@ import { z } from "zod";
 
 /**
  * Discovery client (ADR-0001): a thin client to the hosted search service at
- * patterns.directory. The CLI holds no index itself — search (fuzzy/semantic,
- * install-ranked) lives server-side, exactly like skills.sh. The `ref` each
+ * patterns.directory. The CLI holds no index itself — relevance-ranked search
+ * lives server-side, with installs only as a tie-breaker. The `ref` each
  * result carries feeds straight back into the git-native `add`.
  *
  * The base URL is overridable via PATTERNS_API_URL (mirrors skills.sh's
@@ -18,8 +18,22 @@ export function apiBase(): string {
 
 export interface CatalogEntry {
   name: string;
+  title?: string;
   ref: string; // git ref to pass to `patterns add`
+  version?: string;
   description: string;
+  category?: string;
+  targets?: string[];
+  languages?: string[];
+  frameworks?: string[];
+  runtimes?: string[];
+  tags?: string[];
+  aliases?: string[];
+  related?: Array<{
+    pattern: string;
+    relationship: "composes-with" | "complements" | "specializes" | "alternative-to";
+    why: string;
+  }>;
   stack: string[];
   installs?: number;
 }
@@ -30,9 +44,27 @@ export class CatalogUnavailableError extends Error {}
 // Tolerant of field naming: accept `ref` or `source`, and `data`/`patterns`/`skills` as the array key.
 const entrySchema = z.object({
   name: z.string(),
+  title: z.string().optional(),
   ref: z.string().optional(),
   source: z.string().optional(),
+  version: z.string().optional(),
   description: z.string().default(""),
+  category: z.string().optional(),
+  targets: z.array(z.string()).optional(),
+  languages: z.array(z.string()).optional(),
+  frameworks: z.array(z.string()).optional(),
+  runtimes: z.array(z.string()).optional(),
+  tags: z.array(z.string()).optional(),
+  aliases: z.array(z.string()).optional(),
+  related: z
+    .array(
+      z.object({
+        pattern: z.string(),
+        relationship: z.enum(["composes-with", "complements", "specializes", "alternative-to"]),
+        why: z.string(),
+      }),
+    )
+    .optional(),
   stack: z.array(z.string()).default([]),
   installs: z.number().optional(),
 });
@@ -67,11 +99,20 @@ export async function search(query: string, limit = 20): Promise<CatalogEntry[]>
   return rows
     .map((r) => ({
       name: r.name,
+      title: r.title,
       ref: r.ref ?? r.source ?? "",
+      version: r.version,
       description: r.description,
+      category: r.category,
+      targets: r.targets,
+      languages: r.languages,
+      frameworks: r.frameworks,
+      runtimes: r.runtimes,
+      tags: r.tags,
+      aliases: r.aliases,
+      related: r.related,
       stack: r.stack,
       installs: r.installs,
     }))
-    .filter((r) => r.ref) // a result we can't `add` is useless
-    .sort((a, b) => (b.installs ?? 0) - (a.installs ?? 0));
+    .filter((r) => r.ref); // preserve the server's relevance order
 }

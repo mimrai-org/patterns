@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { add } from "../src/cli/add";
@@ -16,11 +16,11 @@ afterEach(() => {
   while (temps.length) rmSync(temps.pop()!, { recursive: true, force: true });
 });
 
-function writeBundle(dir: string, version: string): string {
+function writeBundle(dir: string, version: string, name = "demo"): string {
   mkdirSync(dir, { recursive: true });
   writeFileSync(
     join(dir, "patterns.yaml"),
-    `name: demo\nversion: ${version}\ndescription: a demo\nscope: internal\n`,
+    `name: ${name}\nversion: ${version}\ndescription: a demo\nscope: internal\n`,
   );
   writeFileSync(join(dir, "README.md"), "# demo\n");
   writeFileSync(join(dir, "AGENTS.md"), "# demo\n");
@@ -50,5 +50,22 @@ describe("update", () => {
     process.exitCode = 0;
     await update("demo", proj);
     expect(process.exitCode).toBe(1);
+  });
+
+  it("refuses an origin whose manifest changes the immutable pattern name", async () => {
+    const proj = tmp();
+    const bundle = writeBundle(join(tmp(), "src"), "0.1.0");
+    await add(bundle, proj, { yes: true });
+
+    writeBundle(bundle, "0.2.0", "renamed-demo");
+    process.exitCode = 0;
+    await update("demo", proj);
+
+    expect(process.exitCode).toBe(1);
+    expect(existsSync(join(proj, ".patterns", "demo"))).toBe(true);
+    expect(existsSync(join(proj, ".patterns", "renamed-demo"))).toBe(false);
+    expect(readFileSync(join(proj, ".patterns", "demo", "patterns.yaml"), "utf8")).toContain(
+      "version: 0.1.0",
+    );
   });
 });

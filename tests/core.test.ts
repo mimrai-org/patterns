@@ -1,8 +1,9 @@
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "bun:test";
 import { parseManifest, serializeManifest } from "../src/core/parse";
+import { manifestSchema } from "../src/core/schema";
 import { validatePattern } from "../src/core/validate";
 
 function bundle(manifest: string, files: Record<string, string> = {}): string {
@@ -30,7 +31,118 @@ describe("core", () => {
     const dir = bundle(MANIFEST, { "structure/domain.md": "# domain" });
     const pattern = parseManifest(dir);
     expect(pattern.manifest.name).toBe("hexagonal-node");
+    expect(pattern.manifest.schemaVersion).toBe(1);
     expect(pattern.manifest.structure[0]?.is).toContain("business rules");
+  });
+
+  it("parses and normalizes the explicit discovery metadata required by schema v2", () => {
+    const dir = bundle(`
+schemaVersion: 2
+name: hexagonal-node
+title: "  Framework-Independent TypeScript Service  "
+version: 0.2.0
+description: Ports and adapters for a Node backend.
+scope: shareable
+category: "Back End"
+targets: [API, Worker]
+languages: [TypeScript]
+frameworks: []
+runtimes: [Node]
+tags: ["Ports and Adapters", SOLID]
+aliases: [" Hexagonal architecture "]
+related:
+  - pattern: swappable-repository-adapters
+    relationship: complements
+    why: " Keeps persistence replaceable. "
+stack: [typescript, node]
+`);
+    const { manifest } = parseManifest(dir);
+    expect(manifest.schemaVersion).toBe(2);
+    if (manifest.schemaVersion !== 2) throw new Error("expected schema v2");
+    expect(manifest.title).toBe("Framework-Independent TypeScript Service");
+    expect(manifest.category).toBe("back-end");
+    expect(manifest.targets).toEqual(["api", "worker"]);
+    expect(manifest.languages).toEqual(["typescript"]);
+    expect(manifest.frameworks).toEqual([]);
+    expect(manifest.tags).toEqual(["ports-and-adapters", "solid"]);
+    expect(manifest.aliases).toEqual(["Hexagonal architecture"]);
+    expect(manifest.related[0]?.why).toBe("Keeps persistence replaceable.");
+  });
+
+  it("requires explicit discovery arrays in schema v2", () => {
+    const dir = bundle(`
+schemaVersion: 2
+name: incomplete-v2
+title: Incomplete
+category: backend
+version: 0.2.0
+description: Missing explicit metadata arrays.
+`);
+    expect(() => parseManifest(dir)).toThrow(/targets|languages|frameworks|runtimes|tags|aliases|related/);
+  });
+
+  it("rejects duplicate facet tokens after normalization", () => {
+    const dir = bundle(`
+schemaVersion: 2
+name: duplicate-tags
+title: Duplicate tags
+category: backend
+version: 0.2.0
+description: Duplicate normalized tags.
+targets: []
+languages: []
+frameworks: []
+runtimes: []
+tags: [API, api]
+aliases: []
+related: []
+`);
+    expect(() => parseManifest(dir)).toThrow(/unique/i);
+  });
+
+  it("bounds human discovery copy", () => {
+    const base = {
+      schemaVersion: 2,
+      name: "bounded-copy",
+      title: "Bounded copy",
+      version: "0.2.0",
+      description: "A demo.",
+      category: "backend",
+      targets: [],
+      languages: [],
+      frameworks: [],
+      runtimes: [],
+      tags: [],
+      aliases: [],
+      related: [],
+    } as const;
+
+    expect(manifestSchema.safeParse({ ...base, title: "x".repeat(101) }).success).toBe(false);
+    expect(manifestSchema.safeParse({ ...base, aliases: ["x".repeat(101)] }).success).toBe(false);
+    expect(
+      manifestSchema.safeParse({
+        ...base,
+        related: [
+          { pattern: "other-pattern", relationship: "complements", why: "x".repeat(241) },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("preserves unknown fields across parse and serialize", () => {
+    const dir = bundle(
+      `${MANIFEST.replace("is: pure business rules, no IO", "is: pure business rules, no IO\n    futureHint: keep-me")}\n` +
+        `futureMetadata:\n  searchBoost: 3\n`,
+    );
+    const pattern = parseManifest(dir);
+    expect((pattern.manifest as Record<string, unknown>).futureMetadata).toEqual({ searchBoost: 3 });
+    expect((pattern.manifest.structure[0] as Record<string, unknown>).futureHint).toBe("keep-me");
+    serializeManifest(pattern);
+    expect(readFileSync(join(dir, "patterns.yaml"), "utf8")).toContain("futureMetadata:");
+    expect((parseManifest(dir).manifest as Record<string, unknown>).futureMetadata).toEqual({ searchBoost: 3 });
+    expect((parseManifest(dir).manifest.structure[0] as Record<string, unknown>).futureHint).toBe(
+      "keep-me",
+    );
   });
 
   it("flags a rich-index entry whose file is missing (drift)", () => {

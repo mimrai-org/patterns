@@ -49,6 +49,33 @@ publish [ref]      register a pattern in the patterns.directory index (auth)    
 
 Run `patterns <command> --help` for a command's options and defaults.
 
+## Pattern identity and discovery metadata
+
+`patterns.yaml` keeps the install identity separate from the name people see:
+
+```yaml
+schemaVersion: 2
+name: vertical-slice-use-case        # immutable slug: refs, ownership, .patterns/<name>
+title: Backend Features Organized by Use Case
+version: 0.2.0
+description: Keep each backend operation together as one independently changeable feature.
+scope: shareable
+category: backend
+targets: [api, worker]
+languages: [typescript]
+frameworks: []                      # explicit empty = framework-independent
+runtimes: [node]
+tags: [vertical-slice, use-case]
+aliases: [vertical slice architecture]
+related: []
+stack: [typescript, node]            # retained for older clients
+```
+
+`name` is a stable machine identifier and must not be renamed after publication; `title` is the
+human-readable label shown by the CLI and registry. A missing `schemaVersion` is legacy v1 and remains
+valid. Schema v2 requires the discovery fields explicitly so the index can distinguish “agnostic”
+(`[]`) from “not classified yet” (a missing v1 field). Facet values are normalized to kebab-case.
+
 ## The extract flow
 
 `scan → detect → grill → emit` turns an existing repo into a publishable pattern. It is driven by the **`extract` Agent Skill** ([skills/extract/](skills/extract/SKILL.md)) — the agent reads the repo directly and *that* understanding is authoritative; the CLI verbs are optional deterministic accelerators it may invoke. `detect` enforces the boundaries you grilled, declared in `patterns.yaml`.

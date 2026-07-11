@@ -7,10 +7,20 @@ import { parseManifest } from "../src/core/parse";
 import type { PatternManifest } from "../src/core/schema";
 
 const MANIFEST: PatternManifest = {
+  schemaVersion: 2,
   name: "hex",
+  title: "Hexagonal TypeScript Service",
   version: "0.1.0",
   description: "ports and adapters",
   scope: "internal",
+  category: "backend",
+  targets: ["api"],
+  languages: ["typescript"],
+  frameworks: [],
+  runtimes: ["node"],
+  tags: ["hexagonal"],
+  aliases: ["ports and adapters"],
+  related: [],
   stack: ["node"],
   structure: [{ path: "structure/domain.md", is: "pure rules" }],
   rules: [],

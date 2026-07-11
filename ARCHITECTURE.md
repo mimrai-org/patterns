@@ -13,7 +13,8 @@ patterns/
 │   └── patterns.ts            # CLI entry (#!/usr/bin/env bun) → run(argv) in src/cli
 ├── src/
 │   ├── core/                  # the patterns.yaml contract — depended on by every layer
-│   │   ├── schema.ts          # PatternManifest (+ scope, safe name) + boundarySchema (zod); Pattern interface
+│   │   ├── schema.ts          # v1/v2 PatternManifest + normalized discovery facets + boundarySchema
+│   │   ├── metadata.ts        # humanizePatternName / patternTitle — display title with legacy fallback
 │   │   ├── parse.ts           # parseManifest / serializeManifest (MANIFEST_FILE = patterns.yaml)
 │   │   ├── bundle.ts          # bundle layout + install constants + Origin (.origin sidecar shape)
 │   │   ├── names.ts           # isSafeName / isInside — safe path-segment + containment guards
@@ -83,9 +84,15 @@ Real exported signatures; bodies are out of scope for this map.
 ```ts
 type BoundaryRule = { from: string; to: string; why: string };          // glob from→to forbid
 type PatternManifest = {
-  name: string; version: string; description: string;
+  schemaVersion: 1 | 2;                         // absent input parses as legacy v1
+  name: string; title?: string;                 // immutable slug vs human label
+  version: string; description: string;
   scope: "internal" | "shareable";                   // who it's for; publish guards on it (ADR-0009)
-  stack: string[];
+  category?: string;
+  targets?: string[]; languages?: string[]; frameworks?: string[]; runtimes?: string[];
+  tags?: string[]; aliases?: string[];
+  related?: { pattern: string; relationship: "composes-with" | "complements" | "specializes" | "alternative-to"; why: string }[];
+  stack: string[];                              // legacy compatibility bag
   structure: { path: string; is: string }[];       // rich index
   rules:     { path: string; enforces: string }[];
   recipes:   { path: string; when: string }[];
@@ -181,7 +188,7 @@ The extract flow (scan → detect → grill → emit) is driven by the `extract`
 
 ```
 <name>/
-├── patterns.yaml      # only structured file; identity + scope + rich index + boundaries
+├── patterns.yaml      # only structured file; identity + discovery metadata + rich index + boundaries
 ├── README.md          # for humans: what it is, trade-offs, how to use
 ├── AGENTS.md          # for agents: how to use/extend this pattern
 ├── structure/         # describe — domain.md, schema.md, …
@@ -196,6 +203,10 @@ and a managed `# Project patterns` block — the consume skill + when to follow 
 patterns — is (re)written into every agent file: `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/patterns.mdc`,
 `.github/copilot-instructions.md`. Each block is marker-delimited and create-if-missing, so hand-edited
 content is preserved and re-runs never duplicate. Source folders are never touched.
+
+`name` is immutable because it addresses the install directory and registry ownership. User-facing
+surfaces call `patternTitle()` and show `title` first, retaining `name` as the stable secondary ID.
+`update` rejects a resolved manifest whose name differs from the installed one.
 
 The two skills are the inbound/outbound pair: **extract** (`skills/extract/`) turns a repo into a
 pattern; **consume** (`skills/consume/`) makes an agent follow an installed one. extract is user-invoked;

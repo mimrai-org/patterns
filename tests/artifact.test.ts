@@ -12,12 +12,12 @@ function tmp(): string {
 }
 
 /** Drop a minimal valid installed bundle under .patterns/<name>/ so listInstalled sees it. */
-function installFakePattern(projectDir: string, name: string, description: string): void {
+function installFakePattern(projectDir: string, name: string, description: string, title?: string): void {
   const dir = join(projectDir, INSTALL_DIR, name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(
     join(dir, "patterns.yaml"),
-    `name: ${name}\nversion: 0.1.0\ndescription: ${description}\nscope: internal\nstack: []\n`,
+    `name: ${name}\n${title ? `title: ${title}\n` : ""}version: 0.1.0\ndescription: ${description}\nscope: internal\nstack: []\n`,
   );
 }
 
@@ -56,9 +56,18 @@ describe("writeRouter — multi-format agent files", () => {
     installFakePattern(dir, "demo", "a demo pattern");
     writeRouter(dir);
     const body = readFileSync(join(dir, "AGENTS.md"), "utf8");
-    expect(body).toContain("**demo** — a demo pattern");
+    expect(body).toContain("**Demo** (`demo`) — a demo pattern");
     expect(body).toContain(`${INSTALL_DIR}/demo/patterns.yaml`);
     expect(body).not.toContain("none yet");
+  });
+
+  it("shows the human title while retaining the stable name and manifest path", () => {
+    const dir = tmp();
+    installFakePattern(dir, "vertical-slice-use-case", "a cohesive backend pattern", "Backend Features by Use Case");
+    writeRouter(dir);
+    const body = readFileSync(join(dir, "AGENTS.md"), "utf8");
+    expect(body).toContain("**Backend Features by Use Case** (`vertical-slice-use-case`)");
+    expect(body).toContain(".patterns/vertical-slice-use-case/patterns.yaml");
   });
 
   it("is idempotent — re-running never duplicates the block", () => {
@@ -86,7 +95,7 @@ describe("writeRouter — multi-format agent files", () => {
     body = readFileSync(join(dir, "CLAUDE.md"), "utf8");
     expect(body.split("Keep me.").length - 1).toBe(1);
     expect(startCount(body)).toBe(1);
-    expect(body).toContain("**demo**");
+    expect(body).toContain("**Demo** (`demo`)");
   });
 
   it("preserves a human footer AFTER the block (block in the middle of the file)", () => {
@@ -162,7 +171,7 @@ describe("syncAgents", () => {
     for (const rel of AGENT_FILES) {
       const body = readFileSync(join(dir, rel), "utf8");
       expect(body).toContain("# Project patterns");
-      expect(body).toContain("**demo**");
+      expect(body).toContain("**Demo** (`demo`)");
     }
   });
 });
@@ -172,12 +181,12 @@ describe("remove → re-wires the agent files", () => {
     const dir = tmp();
     installFakePattern(dir, "demo", "a demo pattern");
     syncAgents(dir);
-    expect(readFileSync(join(dir, "AGENTS.md"), "utf8")).toContain("**demo**");
+    expect(readFileSync(join(dir, "AGENTS.md"), "utf8")).toContain("**Demo** (`demo`)");
 
     remove("demo", dir);
 
     const body = readFileSync(join(dir, "AGENTS.md"), "utf8");
-    expect(body).not.toContain("**demo**");
+    expect(body).not.toContain("**Demo** (`demo`)");
     expect(body).toContain("none yet");
     expect(startCount(body)).toBe(1);
     expect(existsSync(join(dir, INSTALL_DIR, "demo"))).toBe(false); // bundle gone

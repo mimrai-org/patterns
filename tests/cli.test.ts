@@ -29,7 +29,12 @@ describe("patterns init", () => {
     const r = run(["init", "mybundle"], { cwd: dir });
     expect(r.code).toBe(0);
     const manifest = parseYaml(readFileSync(join(dir, "mybundle", "patterns.yaml"), "utf8"));
+    expect(manifest.schemaVersion).toBe(2);
     expect(manifest.name).toBe("mybundle");
+    expect(manifest.title).toBe("Mybundle");
+    expect(manifest.category).toBe("uncategorized");
+    expect(manifest.targets).toEqual([]);
+    expect(manifest.frameworks).toEqual([]);
   });
 
   it("honors an absolute path and names the manifest by basename (not the full path)", () => {
@@ -75,7 +80,7 @@ describe("patterns emit", () => {
     writeFileSync(join(out, "AGENTS.md"), "# p\n");
     const r2 = run(["emit", out], { stdin: valid });
     expect(r2.code).toBe(0);
-    expect(r2.stdout).toContain("p@0.1.0");
+    expect(r2.stdout).toContain("P (p)@0.1.0");
   });
 
   it("tags the bundle scope and warns that an internal pattern is not publishable", () => {

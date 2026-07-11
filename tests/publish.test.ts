@@ -27,6 +27,25 @@ beforeAll(() => {
       if (ref.startsWith("flood/")) {
         return new Response("", { status: 429 }); // no JSON body — exercise fallback
       }
+      if (ref.startsWith("enriched/")) {
+        return Response.json(
+          {
+            name: "demo",
+            title: "Backend Features by Use Case",
+            ref,
+            version: "1.2.0",
+            category: "backend",
+            targets: ["api"],
+            languages: ["typescript"],
+            frameworks: [],
+            runtimes: ["node"],
+            tags: ["use-case"],
+            stack: ["node"],
+            installs: 7,
+          },
+          { status: 201 },
+        );
+      }
       return Response.json(
         { name: "demo", ref, version: "1.2.0", stack: ["node"], installs: 7 },
         { status: 201 },
@@ -58,6 +77,17 @@ describe("publish", () => {
   it("sends force: true when requested", async () => {
     await publish("acme/repo", { force: true });
     expect(lastBody).toEqual({ ref: "acme/repo", force: true });
+  });
+
+  it("accepts additive discovery metadata from the index", async () => {
+    const result = await publish("enriched/repo");
+    expect(result).toMatchObject({
+      title: "Backend Features by Use Case",
+      category: "backend",
+      targets: ["api"],
+      frameworks: [],
+      tags: ["use-case"],
+    });
   });
 
   it("rejects a malformed ref locally without calling the server", async () => {

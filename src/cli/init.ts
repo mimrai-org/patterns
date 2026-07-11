@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { BUNDLE_DIRS } from "../core/bundle";
+import { humanizePatternName } from "../core/metadata";
 import { isSafeName } from "../core/names";
 import { MANIFEST_FILE, serializeManifest } from "../core/parse";
 import type { Pattern } from "../core/schema";
@@ -36,17 +37,28 @@ export function init(args: string[] = [], cwd = process.cwd()): void {
   }
   mkdirSync(root, { recursive: true });
   for (const d of BUNDLE_DIRS) mkdirSync(join(root, d), { recursive: true });
+  const title = humanizePatternName(name);
 
   const pattern: Pattern = {
     root,
     manifest: {
+      schemaVersion: 2,
       name,
+      title,
       // `||` (not `??`) so an empty --version=/--description= falls back to a valid
       // default instead of serializing "" (which the schema's min(1) would reject).
       version: strFlag(p, "version") || "0.1.0",
       description: strFlag(p, "description") || DEFAULT_DESCRIPTION,
       // A freshly scaffolded bundle is a house pattern until it is generalized.
       scope: "internal",
+      category: "uncategorized",
+      targets: [],
+      languages: [],
+      frameworks: [],
+      runtimes: [],
+      tags: [],
+      aliases: [],
+      related: [],
       stack: [],
       structure: [],
       rules: [],
@@ -57,8 +69,11 @@ export function init(args: string[] = [], cwd = process.cwd()): void {
   };
   serializeManifest(pattern);
 
-  writeFileSync(join(root, "README.md"), `# ${name}\n\nTODO: what it is, trade-offs, how to use.\n`);
-  writeFileSync(join(root, "AGENTS.md"), `# ${name} — for agents\n\nTODO: how to use and extend this pattern.\n`);
+  writeFileSync(
+    join(root, "README.md"),
+    `# ${title}\n\nPattern ID: \`${name}\`\n\nTODO: what it is, trade-offs, and when to use it.\n`,
+  );
+  writeFileSync(join(root, "AGENTS.md"), `# ${title} — for agents\n\nTODO: how to use and extend this pattern.\n`);
 
-  console.log(`created pattern "${name}" at ${root}`);
+  console.log(`created pattern "${title}" (${name}) at ${root}`);
 }
