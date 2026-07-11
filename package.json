@@ -20,6 +20,7 @@
     "start": "bun bin/patterns.ts",
     "build": "node scripts/build.mjs",
     "test": "bun test",
+    "test:coverage": "bun test --coverage --coverage-reporter=lcov && node scripts/check-coverage.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "biome lint .",
     "format:check": "biome format .",
