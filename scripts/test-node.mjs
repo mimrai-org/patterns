@@ -11,8 +11,9 @@ const cliPath = fileURLToPath(cli);
 const root = await mkdtemp(join(tmpdir(), "patterns-node-"));
 const run = (args, cwd = root) => exec(process.execPath, [cliPath, ...args], { cwd, timeout: 30_000 });
 
+const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 const version = await run(["--version"]);
-if (version.stdout.trim() !== "0.1.1") throw new Error(`unexpected version: ${version.stdout}`);
+if (version.stdout.trim() !== pkg.version) throw new Error(`unexpected version: ${version.stdout}`);
 
 const bundle = join(root, "demo");
 await run([

@@ -16,11 +16,12 @@ for (const forbidden of ["src/core/schema.ts", "tests/core.test.ts"]) {
   if (names.has(forbidden)) throw new Error(`packed artifact unexpectedly contains ${forbidden}`);
 }
 
+const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 const prefix = join(destination, "install");
 await exec("npm", ["install", "--prefix", prefix, join(destination, filename)], { timeout: 120_000 });
 const executable = join(prefix, "node_modules", "@mimrai", "patterns", "dist", "patterns.js");
 const result = await exec(process.execPath, [executable, "--version"], { timeout: 10_000 });
-if (result.stdout.trim() !== "0.1.0") throw new Error("installed tarball did not execute under Node");
+if (result.stdout.trim() !== pkg.version) throw new Error("installed tarball did not execute under Node");
 
 const manifest = JSON.parse(
   await readFile(join(prefix, "node_modules", "@mimrai", "patterns", "package.json"), "utf8"),
