@@ -10,7 +10,8 @@ export const USAGE = `patterns — a registry for architecture patterns
 Usage: patterns <command> [args] [options]
 
 Find & install
-  find <query>       search the patterns.directory catalog
+  find [query]       browse or search the patterns.directory catalog
+  inspect <selector> inspect a catalog pattern or Git ref before installing it
   add <ref>          fetch a pattern from a git ref and install it (descriptive only)
   update [name]      refresh installed pattern(s)
   list               list patterns installed in this project
@@ -22,7 +23,7 @@ Apply & enforce
   check [path]       verify the repo's imports respect installed patterns' boundaries
 
 Author & publish
-  init <name>        scaffold a new empty pattern bundle
+  init <name>        interactively create a classified schema-v2 pattern bundle
   scan [path]        emit a structure-map (findings JSON) of a codebase
   detect [path]      emit architectural incongruities (reflexion diff JSON)
   emit [dir]         write a bundle from a manifest JSON on stdin
@@ -91,9 +92,21 @@ Arguments:
 
 Options:
   --version <semver>        starting manifest version (default: 0.1.0)
-  --description <text>      one-line description (default: a TODO placeholder)
+  --title <text>            human-readable title (default: humanized name)
+  --description <text>      required one-line description
+  --scope <value>           internal | shareable (default: internal)
+  --category <value>        required discovery category
+  --target <value,...>      repeatable target; use "none" for target-agnostic
+  --language <value,...>    repeatable language; use "none" for language-agnostic
+  --framework <value,...>   repeatable framework; use "none" for framework-independent
+  --runtime <value,...>     repeatable runtime; use "none" for runtime-agnostic
+  --tag <value,...>         repeatable search tag
+  --alias <value,...>       repeatable alternate name
   --force                   overwrite an existing bundle at the target directory
   -h, --help                show this help
+
+Missing classification is prompted on a TTY. In CI/non-interactive use, all required
+description/category/axis flags must be supplied explicitly.
 `;
 
 const EMIT_HELP = `patterns emit [dir] — write a pattern bundle from a manifest JSON on stdin
@@ -202,14 +215,23 @@ Options:
   -h, --help                show this help
 `;
 
-const FIND_HELP = `patterns find <query> — search the patterns.directory catalog
+const FIND_HELP = `patterns find [query] — browse or search the patterns.directory catalog
 
 Queries the hosted patterns.directory search API and prints each match's ref, ready to
 pass to \`patterns add\`. Results preserve the directory's relevance ranking; installs
 are only a tie-breaker. Set PATTERNS_API_URL to point at a private/internal catalog.
 
 Arguments:
-  query                     search terms
+  query                     optional search terms; omit to browse by filters
+
+Options:
+  --category <value,...>    filter categories
+  --target <value,...>      filter targets
+  --language <value,...>    filter languages
+  --framework <value,...>   filter frameworks
+  --runtime <value,...>     filter runtimes
+  --limit <1..50>           maximum results (default: 20)
+  --json                    emit the normalized response as JSON
 `;
 
 const UPDATE_HELP = `patterns update [name] — refresh installed pattern(s)
@@ -221,6 +243,17 @@ refresh it re-wires the agent integration (consume skill + the managed blocks).
 
 Arguments:
   name                      pattern to refresh (default: all installed)
+`;
+
+const INSPECT_HELP = `patterns inspect <selector> — inspect a pattern before installing it
+
+Accepts a stable catalog name, owner/repo[/subdir] ref, pinned ref, or local path.
+Catalog matches are resolved at their indexed commit before the manifest is shown.
+
+Options:
+  --source <mode>            auto | catalog | git (default: auto)
+  --json                     emit catalog provenance and the complete manifest as JSON
+  -h, --help                 show this help
 `;
 
 const PUBLISH_HELP = `patterns publish [ref] — register a pattern in the patterns.directory index
@@ -260,6 +293,7 @@ export const COMMAND_HELP: Record<string, string> = {
   check: CHECK_HELP,
   sync: SYNC_HELP,
   find: FIND_HELP,
+  inspect: INSPECT_HELP,
   update: UPDATE_HELP,
   publish: PUBLISH_HELP,
 };

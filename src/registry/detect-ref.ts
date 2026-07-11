@@ -1,7 +1,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
-import { $ } from "bun";
 import { MANIFEST_FILE } from "../core/parse";
+import { runProcess } from "../runtime/process";
 
 /**
  * Infer the publish ref (`owner/repo` or `owner/repo/sub`) from the current git
@@ -12,16 +12,12 @@ import { MANIFEST_FILE } from "../core/parse";
 export async function detectRef(cwd = process.cwd()): Promise<string> {
   const root = await repoRoot(cwd);
   if (!root) {
-    throw new Error(
-      "not inside a git repository — run from a pattern's repo or pass a ref explicitly",
-    );
+    throw new Error("not inside a git repository — run from a pattern's repo or pass a ref explicitly");
   }
 
   const origin = await originUrl(cwd);
   if (!origin) {
-    throw new Error(
-      `no 'origin' remote on this repo — push it to GitHub or pass a ref explicitly`,
-    );
+    throw new Error(`no 'origin' remote on this repo — push it to GitHub or pass a ref explicitly`);
   }
 
   const ownerRepo = parseOriginUrl(origin);
@@ -31,9 +27,7 @@ export async function detectRef(cwd = process.cwd()): Promise<string> {
 
   const manifestDir = findManifestDir(cwd, root);
   if (!manifestDir) {
-    throw new Error(
-      `no ${MANIFEST_FILE} found in this repo — run from a pattern's directory or pass a ref explicitly`,
-    );
+    throw new Error(`no ${MANIFEST_FILE} found in this repo — run from a pattern's directory or pass a ref explicitly`);
   }
 
   // `root` comes from git (canonical, symlinks resolved); canonicalize the manifest dir
@@ -45,8 +39,8 @@ export async function detectRef(cwd = process.cwd()): Promise<string> {
 
 async function repoRoot(cwd: string): Promise<string | null> {
   try {
-    const out = await $`git -C ${cwd} rev-parse --show-toplevel`.quiet().text();
-    return out.trim() || null;
+    const { stdout } = await runProcess("git", ["-C", cwd, "rev-parse", "--show-toplevel"]);
+    return stdout.trim() || null;
   } catch {
     return null;
   }
@@ -54,8 +48,8 @@ async function repoRoot(cwd: string): Promise<string | null> {
 
 async function originUrl(cwd: string): Promise<string | null> {
   try {
-    const out = await $`git -C ${cwd} remote get-url origin`.quiet().text();
-    return out.trim() || null;
+    const { stdout } = await runProcess("git", ["-C", cwd, "remote", "get-url", "origin"]);
+    return stdout.trim() || null;
   } catch {
     return null;
   }
@@ -73,7 +67,10 @@ async function originUrl(cwd: string): Promise<string | null> {
  * subgroups may need an explicit ref to `publish`.
  */
 export function parseOriginUrl(url: string): string | null {
-  const cleaned = url.trim().replace(/\.git$/, "").replace(/\/+$/, "");
+  const cleaned = url
+    .trim()
+    .replace(/\.git$/, "")
+    .replace(/\/+$/, "");
 
   // URL form first: scheme://[user@]host/owner/…/repo  (so "https" isn't read as a host)
   let m = cleaned.match(/^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]+@)?([^/]+)\/(.+)$/i);

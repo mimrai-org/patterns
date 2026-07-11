@@ -1,10 +1,10 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve as resolvePath } from "node:path";
-import { $ } from "bun";
+import { isAbsolute, join, relative, resolve as resolvePath, sep } from "node:path";
 import type { PatternSource } from "./source";
 import { MANIFEST_FILE, parseManifest } from "../core/parse";
 import type { Pattern } from "../core/schema";
+import { runProcess } from "../runtime/process";
 
 /**
  * A reference resolved to either a local directory or a remote git repo.
@@ -33,9 +33,14 @@ export function parseRef(ref: string): ParsedRef {
   const trimmed = ref.trim();
   if (!trimmed) throw new Error("empty pattern ref");
 
-  // An existing directory on disk wins — enables `add ./my-pattern` for local authoring.
+  // Path-shaped values remain local even after their source disappears. Otherwise an
+  // old `/tmp/acme/pattern` origin would be reinterpreted as GitHub owner/repo.
   const asPath = resolvePath(trimmed);
-  if (existsSync(asPath)) return { kind: "local", dir: asPath };
+  const pathShaped = isAbsolute(trimmed) || /^\.{1,2}(?:[\\/]|$)/.test(trimmed) || /^[a-z]:[\\/]/i.test(trimmed);
+  if (pathShaped || existsSync(asPath)) {
+    if (!existsSync(asPath)) throw new Error(`local pattern path does not exist: ${asPath}`);
+    return { kind: "local", dir: asPath };
+  }
 
   const [locator, gitRef] = splitOnce(trimmed, "#");
   const segments = locator.split("/").filter(Boolean);
@@ -45,14 +50,15 @@ export function parseRef(ref: string): ParsedRef {
   const [owner, rawRepo, ...rest] = segments;
 
   if (!owner || !rawRepo) {
-    throw new Error(
-      `invalid pattern ref "${ref}" — expected owner/repo[/subdir][#ref] or a local path`,
-    );
+    throw new Error(`invalid pattern ref "${ref}" — expected owner/repo[/subdir][#ref] or a local path`);
   }
 
   // Normalize a trailing `.git` so it neither doubles in the clone URL nor leaks
   // into the index ref (`acme/repo.git` → `acme/repo`).
   const repo = rawRepo.replace(/\.git$/, "");
+  if ([owner, repo, ...rest].some((segment) => segment === "." || segment === "..")) {
+    throw new Error(`invalid pattern ref "${ref}" — path traversal is not allowed`);
+  }
   return { kind: "git", host, owner, repo, subdir: rest.join("/"), gitRef };
 }
 
@@ -85,6 +91,12 @@ export class GitSource implements PatternSource {
           `no ${MANIFEST_FILE} found at ${parsed.owner}/${parsed.repo}${parsed.subdir ? "/" + parsed.subdir : ""}`,
         );
       }
+      const realDest = realpathSync(dest);
+      const realBundle = realpathSync(bundleDir);
+      const rel = relative(realDest, realBundle);
+      if (rel.startsWith(`..${sep}`) || rel === ".." || isAbsolute(rel)) {
+        throw new Error(`pattern subdirectory escapes the cloned repository: ${parsed.subdir}`);
+      }
       // `tmpRoot` is the disposable clone; the caller removes it after materialize
       // copies the bundle out (see disposeClone), fixing the old tmpdir leak.
       return { ...parseManifest(bundleDir), sha, tmpRoot: dest };
@@ -114,14 +126,15 @@ export function toIndexRef(ref: string): string | null {
     return null;
   }
   if (parsed.kind !== "git") return null;
+  if (parsed.host !== DEFAULT_HOST) return null;
   return parsed.subdir ? `${parsed.owner}/${parsed.repo}/${parsed.subdir}` : `${parsed.owner}/${parsed.repo}`;
 }
 
 /** Resolve the current commit SHA of a clone; undefined if git can't report it. */
 async function revParse(dir: string): Promise<string | undefined> {
   try {
-    const out = await $`git -C ${dir} rev-parse HEAD`.quiet();
-    return out.stdout.toString().trim() || undefined;
+    const { stdout } = await runProcess("git", ["-C", dir, "rev-parse", "HEAD"]);
+    return stdout.trim() || undefined;
   } catch {
     return undefined;
   }
@@ -143,26 +156,32 @@ const GIT_ENV = {
  * for branches/tags); if that fails the ref is likely a commit SHA, so we fall
  * back to a full clone + checkout.
  */
-async function clone(
-  url: string,
-  gitRef: string | undefined,
-  dest: string,
-): Promise<void> {
-  try {
-    const branchArgs = gitRef ? ["--branch", gitRef] : [];
-    await $`git clone --depth 1 ${branchArgs} ${url} ${dest}`.env(GIT_ENV).quiet();
-    return;
-  } catch (err) {
-    if (!gitRef) throw cloneError(url, err);
+async function clone(url: string, gitRef: string | undefined, dest: string): Promise<void> {
+  rmSync(dest, { recursive: true, force: true });
+  const options = { env: GIT_ENV, timeoutMs: 60_000 };
+  if (!gitRef) {
+    try {
+      await runProcess("git", ["clone", "--depth", "1", "--filter=blob:none", url, dest], options);
+      return;
+    } catch (err) {
+      throw cloneError(url, err);
+    }
   }
 
-  // Fallback path (ref is likely a commit SHA): start from a clean dir.
-  rmSync(dest, { recursive: true, force: true });
+  mkdirSync(dest, { recursive: true });
   try {
-    await $`git clone ${url} ${dest}`.env(GIT_ENV).quiet();
-    await $`git -C ${dest} checkout ${gitRef}`.env(GIT_ENV).quiet();
-  } catch (err) {
-    throw cloneError(url, err);
+    await runProcess("git", ["-C", dest, "init"], options);
+    await runProcess("git", ["-C", dest, "remote", "add", "origin", url], options);
+    try {
+      await runProcess("git", ["-C", dest, "fetch", "--depth", "1", "origin", gitRef], options);
+    } catch {
+      // Bounded fallback for servers that do not advertise a raw commit SHA.
+      await runProcess("git", ["-C", dest, "fetch", "--depth", "50", "origin"], options);
+      await runProcess("git", ["-C", dest, "fetch", "--depth", "1", "origin", gitRef], options);
+    }
+    await runProcess("git", ["-C", dest, "checkout", "--detach", "FETCH_HEAD"], options);
+  } catch (error) {
+    throw cloneError(url, error);
   }
 }
 
@@ -173,7 +192,5 @@ function cloneError(url: string, err: unknown): Error {
 
 function splitOnce(value: string, sep: string): [string, string | undefined] {
   const i = value.indexOf(sep);
-  return i === -1
-    ? [value, undefined]
-    : [value.slice(0, i), value.slice(i + sep.length)];
+  return i === -1 ? [value, undefined] : [value.slice(0, i), value.slice(i + sep.length)];
 }

@@ -5,7 +5,7 @@ Terminology lives in [CONTEXT.md](./CONTEXT.md). This file is the implementation
 
 ## Shape
 
-Single package (TypeScript, run on **Bun** via `bun bin/patterns.ts` or the `patterns` bin), modeled on skills.sh. `src/` is organized strictly by layer + a shared core, so a later split into a monorepo is mechanical. The CLI is LLM-free and deterministic — the agent supplies the intelligence.
+Single TypeScript package developed with Bun and distributed as a Node.js 20+ ESM CLI (`@mimrai/patterns`). `src/` is organized strictly by layer + a shared core, so a later split into a monorepo is mechanical. The CLI is LLM-free and deterministic — the agent supplies the intelligence.
 
 ```
 patterns/
@@ -13,7 +13,7 @@ patterns/
 │   └── patterns.ts            # CLI entry (#!/usr/bin/env bun) → run(argv) in src/cli
 ├── src/
 │   ├── core/                  # the patterns.yaml contract — depended on by every layer
-│   │   ├── schema.ts          # v1/v2 PatternManifest + normalized discovery facets + boundarySchema
+│   │   ├── schema.ts          # v1/v2 manifest + discovery facets + boundaries + isolations
 │   │   ├── metadata.ts        # humanizePatternName / patternTitle — display title with legacy fallback
 │   │   ├── parse.ts           # parseManifest / serializeManifest (MANIFEST_FILE = patterns.yaml)
 │   │   ├── bundle.ts          # bundle layout + install constants + Origin (.origin sidecar shape)
@@ -34,6 +34,7 @@ patterns/
 │   │   ├── cycles.ts          # findCycles — Tarjan SCC over import edges
 │   │   ├── boundaries.ts      # findLayerViolations — back-edges / skip-edges vs the inferred layering
 │   │   ├── declared.ts        # findBoundaryViolations + loadBoundaries — enforce patterns.yaml `boundaries:`
+│   │   ├── isolations.ts      # captured sibling identity enforcement
 │   │   ├── findings.ts        # detectProject — assembles DetectFindings (convergences/divergences/absences)
 │   │   └── types.ts           # DetectFindings / Incongruity / IntendedPattern
 │   ├── emit/                  # Fase 4 (emit)
@@ -41,11 +42,10 @@ patterns/
 │   ├── registry/              # transport: git-native distribution + hosted discovery
 │   │   ├── source.ts          # PatternSource interface (resolve(ref) → Pattern)
 │   │   ├── git-source.ts      # GitSource + parseRef (owner/repo[/subdir][#ref], hosts, local paths)
-│   │   ├── catalog.ts         # search the hosted patterns.directory index (find)   (v2)
-│   │   ├── publish.ts         # POST a ref to the index to register a pattern        (v2)
-│   │   ├── detect-ref.ts      # infer owner/repo[/sub] from the current repo         (v2)
-│   │   ├── telemetry.ts       # opt-out install ping after `add`                     (v2)
-│   │   ├── ref.ts             # client mirror of the server's ref parser
+│   │   ├── catalog.ts         # search and exact detail from the hosted index
+│   │   ├── publish.ts         # POST a ref to the index to register a pattern
+│   │   ├── detect-ref.ts      # infer owner/repo[/sub] from the current repo
+│   │   ├── telemetry.ts       # opt-out install ping after `add`
 │   │   └── installed.ts       # listInstalled → InstalledPattern[] (read .patterns/ in the current repo)
 │   ├── artifact/              # pattern → project files (descriptive only)
 │   │   ├── materialize.ts     # write .patterns/<name>/ (safe-name + containment guards) + writeOrigin
@@ -57,8 +57,9 @@ patterns/
 │       ├── index.ts           # run(argv): global + per-command --help, then dispatch
 │       ├── args.ts            # parseArgs + strFlag/numFlag/listFlag/boolFlag/firstPositional
 │       ├── help.ts            # USAGE (global) + COMMAND_HELP (per-command — documents flags + defaults)
-│       ├── init.ts  add.ts  list.ts  remove.ts  check.ts  sync.ts  validate.ts   # v1
-│       └── scan.ts  detect.ts  emit.ts  find.ts  update.ts  publish.ts   # v2
+│       ├── init.ts  add.ts  list.ts  remove.ts  check.ts  sync.ts  validate.ts
+│       └── scan.ts  detect.ts  emit.ts  find.ts  inspect.ts  update.ts  publish.ts
+├── scripts/                   # Node build, packed-package verification, runtime smoke
 ├── bench/                     # A/B harness: does an installed pattern improve placement + cut boundary violations
 │   ├── score.ts               # deterministic scorer (patterns check + placement oracle)
 │   ├── tasks.json             # the placement task set
@@ -97,7 +98,8 @@ type PatternManifest = {
   rules:     { path: string; enforces: string }[];
   recipes:   { path: string; when: string }[];
   adrs:      { path: string; decides: string }[];
-  boundaries: BoundaryRule[];                        // declared boundaries
+  boundaries: BoundaryRule[];                        // declared from→to boundaries
+  isolations: { within: string; why: string }[];    // captured sibling isolation
 };
 interface Pattern { manifest: PatternManifest; root: string }   // root = bundle dir on disk
 
@@ -142,20 +144,21 @@ parseRef(ref: string): ParsedRef                                     // owner/re
 toIndexRef(ref: string): string | null                              // canonical owner/repo[/sub] for publish/telemetry (null = local)
 disposeClone(p: Pattern): void                                       // remove the disposable clone dir after materialize
 listInstalled(dir: string): InstalledPattern[]                      // { name, version, manifest, path, origin? } (origin = { ref, sha? })
-search(query: string): Promise<CatalogEntry[]>                      // v2 — hosted catalog (patterns.directory)
-publish(ref: string, opts?: { force? }): Promise<PublishResult>    // v2 — register in the hosted index (sends the GitHub token)
-detectRef(cwd?: string): Promise<string>                            // v2 — infer ref from the current git repo
-findManifestDir(cwd: string, stop?: string): string | null          // v2 — locate the local patterns.yaml (publish scope guard reuses it)
-pingInstall(ref: string): Promise<void>                             // v2 — opt-out install telemetry (best-effort; skips local refs)
+search(query: string, options?: SearchOptions): Promise<CatalogEntry[]> // hosted catalog
+getCatalogPattern(selector): Promise<CatalogDetail | null>          // exact detail for inspect
+publish(ref: string, opts?: { force? }): Promise<PublishResult>    // register in the hosted index (sends the GitHub token)
+detectRef(cwd?: string): Promise<string>                            // infer ref from the current git repo
+findManifestDir(cwd: string, stop?: string): string | null          // locate the local patterns.yaml (publish scope guard reuses it)
+pingInstall(ref: string): Promise<void>                             // opt-out install telemetry (best-effort; skips local refs)
 ```
 
 ### artifact
 ```ts
 materialize(p: Pattern, dir: string): string              // write .patterns/<name>/ ONLY, safe-name + containment guarded, symlink/.git-filtered
 writeOrigin(name: string, origin: Origin, dir: string): void  // record { ref, sha? } in the .patterns/<name>/.origin sidecar
-installConsumeSkill(dir: string): string | null           // copy skills/consume → .claude/skills/ (null if source absent)
+installConsumeSkill(dir: string): string                  // copy packaged skills/consume → .claude/skills/
 writeRouter(dir: string): string[]                        // write the managed block into every AGENT_FILES (returns them)
-syncAgents(dir: string): { skill: string | null; files: string[] }  // installConsumeSkill + writeRouter (ADR-0010)
+syncAgents(dir: string): { skill: string; files: string[] }  // installConsumeSkill + writeRouter (ADR-0010)
 unmaterialize(name: string, dir: string): void            // safe-name + containment guarded delete
 ```
 
@@ -163,21 +166,22 @@ unmaterialize(name: string, dir: string): void            // safe-name + contain
 
 Commands take flags parsed by `cli/args.ts`; `cli/help.ts` is the source of truth for each command's options and defaults (`patterns <command> --help`).
 
-| Command | Phase | Calls |
-|---|---|---|
-| `init <name>` `[--version --description]`                | v1 | core: scaffold empty bundle tree |
-| `add <ref>`                                              | v1 | registry.GitSource.resolve → core.validatePattern (gate on error-level issues) → artifact.materialize + syncAgents (skill + agent files) (+ best-effort registry.pingInstall) |
-| `list`                                                   | v1 | registry.listInstalled |
-| `remove <name>`                                          | v1 | artifact.unmaterialize → artifact.syncAgents (drop the entry, keep the skill) |
-| `check [path]` `[--include-tests --skip …]`              | v1 | registry.listInstalled → union boundaries → scanner.buildGraph → detect.findBoundaryViolations (non-zero exit on any) |
-| `sync [dir]`                                             | v1 | artifact.syncAgents — (re)install the consume skill + (re)write the agent files (no pattern install) |
-| `validate [path]`                                        | v1 | core.validatePattern |
-| `scan [path]` `[--limit --conventions-limit --skip]`     | v2 | scanner.scanProject → ScanFindings JSON (stdout) |
-| `detect [path]` `[--layers --boundaries --skip …]`       | v2 | detect.detectProject → reflexion-diff JSON (stdout) |
-| `emit [dir]`                                             | v2 | emit.emitBundle (manifest JSON from stdin) → patterns.yaml + validate |
-| `find <query>`                                           | v2 | registry.search (hosted patterns.directory catalog) |
-| `update [name]`                                          | v2 | registry.resolve (via the `.origin` sidecar) → artifact.materialize (re-write) → artifact.syncAgents |
-| `publish [ref]` `[--force]`                              | v2 | core.parseManifest scope guard (refuse `internal`, `--force` overrides) → registry.detectRef (when ref omitted) → registry.publish (POST /api/patterns) |
+| Command | Calls |
+|---|---|
+| `init <name>` `[classification flags]`                   | core: scaffold an honest schema-v2 bundle |
+| `add <ref>`                                              | registry.GitSource.resolve → core.validatePattern → atomic materialize + agent sync + telemetry |
+| `list`                                                   | registry.listInstalled |
+| `remove <name>`                                          | atomic unmaterialize + agent sync |
+| `check [path]` `[--include-tests --skip …]`              | installed boundaries/isolations → scanner.buildGraph → pass/fail enforcement |
+| `sync [dir]`                                             | atomic consume-skill + agent-file integration |
+| `validate [path]`                                        | core.validatePattern |
+| `scan [path]` `[--limit --conventions-limit --skip]`     | scanner.scanProject → ScanFindings JSON |
+| `detect [path]` `[--layers --boundaries --skip …]`       | detect.detectProject → reflexion-diff JSON |
+| `emit [dir]`                                             | emit.emitBundle from manifest JSON → validate |
+| `find [query]` `[facet filters]`                         | registry.search with typed discovery filters |
+| `inspect <selector>`                                     | exact catalog/Git resolve → complete manifest + pinned install ref |
+| `update [name]`                                          | recorded origin → atomic rematerialize + agent sync |
+| `publish [ref]` `[--force]`                              | scope guard → detectRef → authenticated catalog publish |
 
 `add` also fires `registry.pingInstall` after a successful install — a best-effort,
 opt-out (`PATTERNS_TELEMETRY=0`) popularity ping that never blocks or breaks install.
@@ -188,7 +192,7 @@ The extract flow (scan → detect → grill → emit) is driven by the `extract`
 
 ```
 <name>/
-├── patterns.yaml      # only structured file; identity + discovery metadata + rich index + boundaries
+├── patterns.yaml      # identity + discovery metadata + rich index + boundaries + isolations
 ├── README.md          # for humans: what it is, trade-offs, how to use
 ├── AGENTS.md          # for agents: how to use/extend this pattern
 ├── structure/         # describe — domain.md, schema.md, …

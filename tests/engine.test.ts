@@ -116,6 +116,13 @@ describe("GAP-7 · symlinks", () => {
     const files = listFiles(dir);
     expect(files).toContain("src/alias.ts");
   });
+
+  it("skips symlinked source files whose real target is outside the project", () => {
+    const dir = repo({ "src/local.ts": "export const local = 1;\n" });
+    const external = repo({ "secret.ts": "export const secret = 1;\n" });
+    symlinkSync(join(external, "secret.ts"), join(dir, "src/external.ts"));
+    expect(listFiles(dir)).not.toContain("src/external.ts");
+  });
 });
 
 describe("import resolution diagnostic", () => {

@@ -28,6 +28,7 @@ interface Task {
 
 export interface Score {
   solution: string;
+  condition?: string;
   boundaryViolations: number;
   placedCorrectly: number;
   totalTasks: number;
@@ -38,7 +39,13 @@ export async function scoreSolution(dir: string, tasks: Task[]): Promise<Score> 
   const graph = await buildGraph(dir, listFiles(dir));
   const boundaryViolations = rules.length ? findBoundaryViolations(graph, rules).length : 0;
   const placedCorrectly = tasks.filter((t) => existsSync(join(dir, t.expectFile))).length;
-  return { solution: dir, boundaryViolations, placedCorrectly, totalTasks: tasks.length };
+  let condition: string | undefined;
+  try {
+    condition = (JSON.parse(readFileSync(join(dir, "bench-run.json"), "utf8")) as { condition?: string }).condition;
+  } catch {
+    condition = undefined;
+  }
+  return { solution: dir, condition, boundaryViolations, placedCorrectly, totalTasks: tasks.length };
 }
 
 if (import.meta.main) {

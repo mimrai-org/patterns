@@ -10,13 +10,22 @@
  */
 export interface ParsedArgs {
   positionals: string[];
-  flags: Map<string, string | true>;
+  flags: Map<string, string | true | string[]>;
+}
+
+function setFlag(flags: ParsedArgs["flags"], name: string, value: string | true): void {
+  const current = flags.get(name);
+  if (current === undefined || current === true || value === true) {
+    flags.set(name, value);
+    return;
+  }
+  flags.set(name, Array.isArray(current) ? [...current, value] : [current, value]);
 }
 
 export function parseArgs(args: string[], opts: { booleans?: string[] } = {}): ParsedArgs {
   const booleans = new Set(opts.booleans ?? []);
   const positionals: string[] = [];
-  const flags = new Map<string, string | true>();
+  const flags = new Map<string, string | true | string[]>();
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i] as string;
@@ -24,22 +33,22 @@ export function parseArgs(args: string[], opts: { booleans?: string[] } = {}): P
       const body = a.slice(2);
       const eq = body.indexOf("=");
       if (eq >= 0) {
-        flags.set(body.slice(0, eq), body.slice(eq + 1)); // --flag=value
+        setFlag(flags, body.slice(0, eq), body.slice(eq + 1));
       } else if (booleans.has(body)) {
-        flags.set(body, true); // declared boolean: never consumes the next token
+        setFlag(flags, body, true);
       } else {
         const next = args[i + 1];
         // Consume the next token as the value unless it's another flag. A negative
         // number (`--max-layer-skip -1`) starts with "-" but is a value, not a flag.
         if (next !== undefined && (!next.startsWith("-") || /^-\d/.test(next))) {
-          flags.set(body, next); // --flag value
+          setFlag(flags, body, next);
           i++;
         } else {
-          flags.set(body, true); // --flag (no value followed)
+          setFlag(flags, body, true);
         }
       }
     } else if (a.startsWith("-") && a.length > 1) {
-      flags.set(a.slice(1), true); // short boolean flag, e.g. -h
+      setFlag(flags, a.slice(1), true);
     } else {
       positionals.push(a);
     }
@@ -55,14 +64,17 @@ export function firstPositional(p: ParsedArgs): string | undefined {
 /** A string-valued flag, or undefined when absent (or given as a bare boolean). */
 export function strFlag(p: ParsedArgs, name: string): string | undefined {
   const v = p.flags.get(name);
-  return typeof v === "string" ? v : undefined;
+  return typeof v === "string" ? v : Array.isArray(v) ? v.at(-1) : undefined;
 }
 
 /** A comma-separated list flag → trimmed, non-empty parts (empty array when absent). */
 export function listFlag(p: ParsedArgs, name: string): string[] {
-  const v = strFlag(p, name);
-  if (!v) return [];
-  return v.split(",").map((s) => s.trim()).filter(Boolean);
+  const v = p.flags.get(name);
+  const values = Array.isArray(v) ? v : typeof v === "string" ? [v] : [];
+  return values
+    .flatMap((value) => value.split(","))
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 /** A numeric flag. Returns `dflt` (possibly undefined) when absent; throws on a non-number. */
@@ -71,8 +83,9 @@ export function numFlag(p: ParsedArgs, name: string, dflt: number): number;
 export function numFlag(p: ParsedArgs, name: string, dflt?: number): number | undefined {
   const v = p.flags.get(name);
   if (v === undefined) return dflt;
-  const n = Number(typeof v === "string" ? v : NaN);
-  if (!Number.isFinite(n)) throw new Error(`--${name} expects a number, got "${v === true ? "" : v}"`);
+  const raw = Array.isArray(v) ? v.at(-1) : v;
+  const n = Number(typeof raw === "string" ? raw : NaN);
+  if (!Number.isFinite(n)) throw new Error(`--${name} expects a number, got "${raw === true ? "" : raw}"`);
   return n;
 }
 

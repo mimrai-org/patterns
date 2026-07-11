@@ -1,4 +1,4 @@
-import { publish } from "../registry/publish";
+import { publish, type PublishResult } from "../registry/publish";
 import { detectRef, findManifestDir } from "../registry/detect-ref";
 import { parseManifest } from "../core/parse";
 import { boolFlag, firstPositional, parseArgs } from "./args";
@@ -43,7 +43,7 @@ export async function publishCmd(args: string[]): Promise<void> {
     }
   }
 
-  let result;
+  let result: PublishResult;
   try {
     const resolvedRef = ref ?? (await detectRef());
     if (!ref) console.log(`detected ref ${resolvedRef}`);

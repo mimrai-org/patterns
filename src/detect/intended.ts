@@ -35,11 +35,7 @@ function value(signal: string): string {
  * - layering: layer keywords drawn from dominant suffix:/dir: signals; built
  *   only when >= 2 distinct keywords are present, sorted ASC by layerRank.
  */
-export function inferIntended(
-  conventions: Convention[],
-  stack: string[],
-  opts: IntendedOptions = {},
-): IntendedPattern {
+export function inferIntended(conventions: Convention[], stack: string[], opts: IntendedOptions = {}): IntendedPattern {
   const model = opts.model ?? DEFAULT_LAYER_MODEL;
   const minShare = opts.dominantShare ?? 0.2;
   const minCount = opts.dominantMinCount ?? 3;

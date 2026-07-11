@@ -15,20 +15,26 @@ For a solution repo, `bench/score.ts` reports:
 - **placedCorrectly / totalTasks** — how many tasks landed their file where the pattern says
   (the placement oracle in `tasks.json`'s `expectFile`).
 
-## Method (A/B)
+## Reproducible method
 
-1. Take a fixture repo. Make two copies:
-   - **with**: `patterns add <the pattern>` so `.patterns/`, the agent block, and the consume
-     skill are installed.
-   - **without**: no pattern (optionally a plain hand-written `AGENTS.md` as the control).
+1. Prepare three equivalent workspaces with recorded agent/model metadata:
+   ```sh
+   bun run bench:prepare --agent codex --model <model-id> --run-id run-001
+   ```
+   The conditions are `control`, `rules-only`, and `pattern-installed`.
 2. Run the *same agent* (Claude Code / Cursor / Copilot) on each task in `tasks.json`, once per
    copy. This is the only non-deterministic step — record which agent + model.
 3. Score both copies:
    ```sh
-   bun bench/score.ts ./solution-with
-   bun bench/score.ts ./solution-without
+   bun run bench:score bench/runs/run-001/control > control.json
+   bun run bench:score bench/runs/run-001/rules-only > rules.json
+   bun run bench:score bench/runs/run-001/pattern-installed > pattern.json
    ```
-4. Compare. Repeat over several fixtures/tasks and average to reduce run-to-run noise.
+4. Compare the deltas:
+   ```sh
+   bun run bench:compare control.json rules.json pattern.json
+   ```
+5. Repeat with the same model and tasks. Commit only reviewed result JSON; never present the included fixture as measured product evidence.
 
 ## Exit rule
 
@@ -38,8 +44,6 @@ skill + progressive disclosure), not the registry — fix that before investing 
 discovery/supply. A pattern that doesn't move these numbers is indistinguishable from a rules
 file, which is the whole thesis under test.
 
-## Status
+## Automation boundary
 
-Scaffold. `score.ts` and `tasks.json` are runnable today; the fixture repos and the agent-run
-step are the work to populate. Keep `tasks.json` small and representative (add-endpoint,
-add-entity, add-service, add-repository already model the four common placement decisions).
+Preparation, scoring, and comparison are deterministic and run without model credentials. The actual agent executions remain manual so CI does not spend model budget or hide run-to-run variance. `bench-run.json` records the condition, agent, model, commit, run ID, and timestamp alongside each workspace.

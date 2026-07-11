@@ -7,6 +7,7 @@
  */
 import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { isInside } from "../core/names";
 import type { Convention, FolderNode } from "./types";
 
 /**
@@ -53,9 +54,7 @@ export function isTestFile(path: string, extraDirs?: Iterable<string>): boolean 
   const parts = path.split("/");
   const base = parts[parts.length - 1] ?? path;
   if (/\.(test|spec)\.[cm]?[jt]sx?$/.test(base)) return true;
-  const dirs = extraDirs
-    ? new Set([...TEST_DIRS, ...[...extraDirs].map((d) => d.toLowerCase())])
-    : TEST_DIRS;
+  const dirs = extraDirs ? new Set([...TEST_DIRS, ...[...extraDirs].map((d) => d.toLowerCase())]) : TEST_DIRS;
   return parts.slice(0, -1).some((seg) => dirs.has(seg.toLowerCase()));
 }
 
@@ -130,6 +129,7 @@ export interface ProjectWalk {
  * `inventory`/`listFiles` are thin wrappers for callers that need only one.
  */
 export function walkProject(projectDir: string, opts: { skip?: Iterable<string> } = {}): ProjectWalk {
+  const canonicalRoot = realpathSync(projectDir);
   const rules = loadIgnore(projectDir);
   const extra = new Set(opts.skip ?? []);
   const files: string[] = [];
@@ -142,6 +142,7 @@ export function walkProject(projectDir: string, opts: { skip?: Iterable<string> 
     if (entry.isSymbolicLink()) {
       // statSync follows the link; a broken/looping link just drops out.
       try {
+        if (!isInside(canonicalRoot, realpathSync(abs))) return null;
         const st = statSync(abs);
         return st.isDirectory() ? "dir" : st.isFile() ? "file" : null;
       } catch {
@@ -209,11 +210,7 @@ export function listFiles(projectDir: string, opts: { skip?: Iterable<string> } 
 }
 
 /** Bump a signal's count and keep up to 3 example paths. */
-function bump(
-  map: Map<string, { count: number; examples: string[] }>,
-  signal: string,
-  example: string,
-): void {
+function bump(map: Map<string, { count: number; examples: string[] }>, signal: string, example: string): void {
   let entry = map.get(signal);
   if (!entry) {
     entry = { count: 0, examples: [] };
@@ -256,7 +253,5 @@ export function detectConventions(files: string[]): Convention[] {
 
   return Array.from(signals.entries())
     .map(([signal, { count, examples }]) => ({ signal, count, examples }))
-    .sort((a, b) =>
-      b.count - a.count || (a.signal < b.signal ? -1 : a.signal > b.signal ? 1 : 0),
-    );
+    .sort((a, b) => b.count - a.count || (a.signal < b.signal ? -1 : a.signal > b.signal ? 1 : 0));
 }

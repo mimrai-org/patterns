@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { search, CatalogUnavailableError, apiBase } from "../src/registry/catalog";
 import { find } from "../src/cli/find";
+import { apiBase, CatalogUnavailableError, getCatalogPattern, search } from "../src/registry/catalog";
 
 let server: ReturnType<typeof Bun.serve>;
+let lastSearch: URL | undefined;
 
 beforeAll(() => {
   server = Bun.serve({
@@ -10,6 +11,7 @@ beforeAll(() => {
     fetch(req) {
       const url = new URL(req.url);
       if (url.pathname === "/api/search") {
+        lastSearch = url;
         const q = url.searchParams.get("q") ?? "";
         if (q === "empty") return Response.json({ data: [] });
         return Response.json({
@@ -32,6 +34,22 @@ beforeAll(() => {
             },
             { name: "high", ref: "acme/high", description: "d", stack: ["node"], installs: 99 },
           ],
+        });
+      }
+      if (url.pathname === "/api/patterns") {
+        if (url.searchParams.get("name") === "missing") return Response.json({ error: "not found" }, { status: 404 });
+        return Response.json({
+          data: {
+            name: "low",
+            title: "Relevant Backend Pattern",
+            ref: "acme/low",
+            description: "d",
+            version: "1.0.0",
+            stack: ["node"],
+            commit: "deadbeef",
+            owner: "acme",
+            ownerVerified: true,
+          },
         });
       }
       return new Response("not found", { status: 404 });
@@ -70,6 +88,23 @@ describe("catalog.search", () => {
     expect(await search("empty")).toEqual([]);
   });
 
+  it("sends structured filters and limits to the catalog", async () => {
+    await search("backend", { limit: 7, filters: { categories: ["architecture"], runtimes: ["node"] } });
+    expect(lastSearch?.searchParams.get("limit")).toBe("7");
+    expect(lastSearch?.searchParams.get("category")).toBe("architecture");
+    expect(lastSearch?.searchParams.get("runtime")).toBe("node");
+  });
+
+  it("rejects search limits outside the public contract", async () => {
+    await expect(search("backend", { limit: 0 })).rejects.toThrow(/1 to 50/);
+    await expect(search("backend", { limit: 51 })).rejects.toThrow(/1 to 50/);
+  });
+
+  it("loads exact catalog detail by name", async () => {
+    expect((await getCatalogPattern({ name: "low" }))?.commit).toBe("deadbeef");
+    expect(await getCatalogPattern({ name: "missing" })).toBeNull();
+  });
+
   it("find prints the human title with the stable name and ref", async () => {
     const lines: string[] = [];
     const original = console.log;
@@ -81,7 +116,7 @@ describe("catalog.search", () => {
     }
     const output = lines.join("\n");
     expect(output).toContain("Relevant Backend Pattern (low)");
-    expect(output).toContain("[backend, typescript]");
+    expect(output).toContain("[backend, api, typescript, node]");
     expect(output).toContain("acme/low");
   });
 

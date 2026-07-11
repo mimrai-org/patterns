@@ -1,12 +1,12 @@
-import { search, CatalogUnavailableError } from "../registry/catalog";
+import { search, CatalogUnavailableError, type CatalogEntry, type SearchOptions } from "../registry/catalog";
 import { patternTitle } from "../core/metadata";
 import { sanitizeInline } from "../core/sanitize";
 
 /** Search the patterns.directory catalog and print refs ready for `patterns add`. */
-export async function find(query: string): Promise<void> {
-  let results;
+export async function find(query: string, options: SearchOptions & { json?: boolean } = {}): Promise<void> {
+  let results: CatalogEntry[];
   try {
-    results = await search(query);
+    results = await search(query, options);
   } catch (err) {
     if (err instanceof CatalogUnavailableError) {
       console.error(err.message);
@@ -21,15 +21,27 @@ export async function find(query: string): Promise<void> {
     return;
   }
 
+  if (options.json) {
+    process.stdout.write(`${JSON.stringify({ data: results }, null, 2)}\n`);
+    return;
+  }
+
   for (const r of results) {
     const installs = r.installs != null ? ` · ${r.installs} installs` : "";
-    const facets = [r.category, ...(r.frameworks ?? []), ...(r.languages ?? [])]
+    const facets = [
+      r.category,
+      ...(r.targets ?? []),
+      ...(r.languages ?? []),
+      ...(r.frameworks ?? []),
+      ...(r.runtimes ?? []),
+    ]
       .filter((value, index, all): value is string => !!value && all.indexOf(value) === index)
+      .map(sanitizeInline)
       .join(", ");
     const metadata = facets ? ` [${facets}]` : "";
     console.log(
-      `${sanitizeInline(patternTitle(r))} (${r.name})${metadata} — ` +
-        `${sanitizeInline(r.description)}${installs}\n  ${r.ref}`,
+      `${sanitizeInline(patternTitle(r))} (${sanitizeInline(r.name)})${metadata} — ` +
+        `${sanitizeInline(r.description)}${installs}\n  ${sanitizeInline(r.ref)}`,
     );
   }
   console.log(`\ninstall one with: patterns add <ref>`);

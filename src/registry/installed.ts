@@ -40,7 +40,15 @@ function readOrigin(dir: string): Origin | undefined {
   // Current format is JSON; older installs wrote a bare ref string.
   try {
     const parsed = JSON.parse(value);
-    if (parsed && typeof parsed.ref === "string") return parsed as Origin;
+    if (parsed && typeof parsed.ref === "string") {
+      const kind = parsed.kind === "local" || parsed.kind === "git" ? parsed.kind : undefined;
+      return {
+        ref: parsed.ref,
+        sha: typeof parsed.sha === "string" ? parsed.sha : undefined,
+        resolvedAt: typeof parsed.resolvedAt === "string" ? parsed.resolvedAt : undefined,
+        kind,
+      };
+    }
   } catch {
     // fall through to legacy plain-text ref
   }

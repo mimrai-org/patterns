@@ -76,10 +76,6 @@ export function findLayerViolations(
   }
 
   // desc by confidence, then by files for stable output.
-  out.sort(
-    (a, b) =>
-      b.confidence - a.confidence ||
-      a.files.join(" ").localeCompare(b.files.join(" ")),
-  );
+  out.sort((a, b) => b.confidence - a.confidence || a.files.join(" ").localeCompare(b.files.join(" ")));
   return out;
 }

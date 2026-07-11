@@ -24,23 +24,38 @@ function tmp(prefix: string): string {
 }
 
 describe("patterns init", () => {
+  const classified = [
+    "--description",
+    "A demo pattern",
+    "--category",
+    "backend",
+    "--target",
+    "api",
+    "--language",
+    "typescript",
+    "--framework",
+    "none",
+    "--runtime",
+    "node",
+  ];
+
   it("creates a bundle named after the directory (plain name)", () => {
     const dir = tmp("cli-init-");
-    const r = run(["init", "mybundle"], { cwd: dir });
+    const r = run(["init", "mybundle", ...classified], { cwd: dir });
     expect(r.code).toBe(0);
     const manifest = parseYaml(readFileSync(join(dir, "mybundle", "patterns.yaml"), "utf8"));
     expect(manifest.schemaVersion).toBe(2);
     expect(manifest.name).toBe("mybundle");
     expect(manifest.title).toBe("Mybundle");
-    expect(manifest.category).toBe("uncategorized");
-    expect(manifest.targets).toEqual([]);
+    expect(manifest.category).toBe("backend");
+    expect(manifest.targets).toEqual(["api"]);
     expect(manifest.frameworks).toEqual([]);
   });
 
   it("honors an absolute path and names the manifest by basename (not the full path)", () => {
     const base = tmp("cli-init-abs-");
     const target = join(base, "deep", "abs-bundle");
-    const r = run(["init", target]);
+    const r = run(["init", target, ...classified]);
     expect(r.code).toBe(0);
     expect(existsSync(join(target, "patterns.yaml"))).toBe(true);
     const manifest = parseYaml(readFileSync(join(target, "patterns.yaml"), "utf8"));
@@ -49,6 +64,14 @@ describe("patterns init", () => {
 
   it("exits 1 when <name> is missing", () => {
     expect(run(["init"]).code).toBe(1);
+  });
+
+  it("refuses a non-empty target without --force and preserves its files", () => {
+    const dir = tmp("cli-init-occupied-");
+    writeFileSync(join(dir, "README.md"), "keep me\n");
+    const r = run(["init", dir, ...classified]);
+    expect(r.code).toBe(1);
+    expect(readFileSync(join(dir, "README.md"), "utf8")).toBe("keep me\n");
   });
 });
 

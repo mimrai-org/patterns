@@ -1,6 +1,7 @@
 import { buildGraph } from "../scanner/graph";
 import { assertProjectDir, isTestFile, listFiles } from "../scanner/inventory";
 import { findBoundaryViolations } from "../detect/declared";
+import { findIsolationViolations } from "../detect/isolations";
 import { listInstalled } from "../registry/installed";
 import { boolFlag, firstPositional, listFlag, parseArgs } from "./args";
 
@@ -21,7 +22,8 @@ export async function check(args: string[] = []): Promise<void> {
 
   const installed = listInstalled(dir);
   const rules = installed.flatMap((i) => i.manifest.boundaries);
-  if (!rules.length) {
+  const isolations = installed.flatMap((i) => i.manifest.isolations);
+  if (!rules.length && !isolations.length) {
     console.log(
       installed.length
         ? "no import boundaries declared by installed patterns — nothing to check"
@@ -31,20 +33,21 @@ export async function check(args: string[] = []): Promise<void> {
   }
 
   const all = listFiles(dir, { skip: listFlag(p, "skip") });
-  const files = boolFlag(p, "include-tests")
-    ? all
-    : all.filter((f) => !isTestFile(f, listFlag(p, "test-dir")));
+  const files = boolFlag(p, "include-tests") ? all : all.filter((f) => !isTestFile(f, listFlag(p, "test-dir")));
   const graph = await buildGraph(dir, files);
-  const violations = findBoundaryViolations(graph, rules);
+  const violations = [...findBoundaryViolations(graph, rules), ...findIsolationViolations(graph, isolations)];
 
-  const rulesN = `${rules.length} rule${rules.length === 1 ? "" : "s"}`;
+  const totalRules = rules.length + isolations.length;
+  const rulesN = `${totalRules} rule${totalRules === 1 ? "" : "s"}`;
   const patternsN = `${installed.length} pattern${installed.length === 1 ? "" : "s"}`;
   if (!violations.length) {
     console.log(`✓ no boundary violations (${rulesN} from ${patternsN})`);
     return;
   }
 
-  console.error(`✗ ${violations.length} boundary violation${violations.length === 1 ? "" : "s"} (${rulesN} from ${patternsN}):`);
+  console.error(
+    `✗ ${violations.length} boundary violation${violations.length === 1 ? "" : "s"} (${rulesN} from ${patternsN}):`,
+  );
   for (const v of violations) console.error(`  ${v.message}`);
   process.exitCode = 1;
 }

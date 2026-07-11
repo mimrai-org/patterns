@@ -79,11 +79,7 @@ const aliasesSchema = uniqueArray(aliasSchema, ALIASES_MAX, "aliases");
 
 export const relatedPatternSchema = z
   .object({
-    pattern: z
-      .string()
-      .trim()
-      .min(1)
-      .refine(isSafeName, "pattern must be a safe pattern name"),
+    pattern: z.string().trim().min(1).refine(isSafeName, "pattern must be a safe pattern name"),
     relationship: z.enum(["composes-with", "complements", "specializes", "alternative-to"]),
     why: z.string().trim().min(1).max(RELATED_WHY_MAX),
   })
@@ -109,6 +105,28 @@ export const boundarySchema = z
 
 export type BoundaryRule = z.infer<typeof boundarySchema>;
 
+export const isolationSchema = z
+  .object({
+    within: z.string().min(1),
+    why: z.string().trim().min(1).max(240),
+  })
+  .passthrough()
+  .superRefine((value, ctx) => {
+    const segments = value.within.split("/");
+    if (
+      segments.filter((segment) => segment === "*").length !== 1 ||
+      segments.some((segment) => segment.includes("*") && segment !== "*" && segment !== "**")
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["within"],
+        message: "must contain exactly one segment-level * identity capture; ** is allowed elsewhere",
+      });
+    }
+  });
+
+export type IsolationRule = z.infer<typeof isolationSchema>;
+
 const baseShape = {
   name: z
     .string()
@@ -123,19 +141,12 @@ const baseShape = {
   stack: z.array(z.string()).default([]),
 
   // Rich index — `path` plus a single routing summary per section.
-  structure: z
-    .array(z.object({ path: z.string().min(1), is: z.string().min(1) }).passthrough())
-    .default([]),
-  rules: z
-    .array(z.object({ path: z.string().min(1), enforces: z.string().min(1) }).passthrough())
-    .default([]),
-  recipes: z
-    .array(z.object({ path: z.string().min(1), when: z.string().min(1) }).passthrough())
-    .default([]),
-  adrs: z
-    .array(z.object({ path: z.string().min(1), decides: z.string().min(1) }).passthrough())
-    .default([]),
+  structure: z.array(z.object({ path: z.string().min(1), is: z.string().min(1) }).passthrough()).default([]),
+  rules: z.array(z.object({ path: z.string().min(1), enforces: z.string().min(1) }).passthrough()).default([]),
+  recipes: z.array(z.object({ path: z.string().min(1), when: z.string().min(1) }).passthrough()).default([]),
+  adrs: z.array(z.object({ path: z.string().min(1), decides: z.string().min(1) }).passthrough()).default([]),
   boundaries: z.array(boundarySchema).default([]),
+  isolations: z.array(isolationSchema).default([]),
 };
 
 const optionalDiscoveryShape = {

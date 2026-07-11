@@ -79,7 +79,12 @@ export const DEFAULT_LAYER_MODEL: LayerModel = makeLayerModel(CANONICAL_LAYERS);
 export function parseLayers(spec: string): string[][] {
   return spec
     .split("|")
-    .map((g) => g.split(",").map((k) => k.trim().toLowerCase()).filter(Boolean))
+    .map((g) =>
+      g
+        .split(",")
+        .map((k) => k.trim().toLowerCase())
+        .filter(Boolean),
+    )
     .filter((g) => g.length > 0);
 }
 

@@ -2,6 +2,7 @@ import { manifestSchema } from "../core/schema";
 import { emitBundle } from "../emit/bundle";
 import { patternTitle } from "../core/metadata";
 import { sanitizeInline } from "../core/sanitize";
+import { readStdin } from "../runtime/io";
 
 /**
  * Fase 4 (`emit`) — read a manifest spec (JSON) from stdin, scaffold the bundle at
@@ -10,12 +11,12 @@ import { sanitizeInline } from "../core/sanitize";
  * docs. Usage:  cat manifest.json | patterns emit ./my-pattern
  */
 export async function emit(dir = process.cwd()): Promise<void> {
-  // Bun.stdin.text() reads to EOF; a TTY with no pipe never sends one, so guard
+  // Reading to EOF would hang on an interactive terminal, so guard it explicitly.
   // against an interactive run hanging silently.
   if (process.stdin.isTTY) {
     throw new Error("emit reads a manifest JSON from stdin — pipe one in: cat manifest.json | patterns emit ./dir");
   }
-  const raw = await Bun.stdin.text();
+  const raw = await readStdin();
   if (!raw.trim()) throw new Error("emit expects a manifest JSON on stdin");
 
   let parsed: unknown;
@@ -26,9 +27,7 @@ export async function emit(dir = process.cwd()): Promise<void> {
   }
   const result = manifestSchema.safeParse(parsed);
   if (!result.success) {
-    const detail = result.error.issues
-      .map((i) => `  ${i.path.join(".") || "(root)"}: ${i.message}`)
-      .join("\n");
+    const detail = result.error.issues.map((i) => `  ${i.path.join(".") || "(root)"}: ${i.message}`).join("\n");
     throw new Error(`emit: invalid manifest —\n${detail}`);
   }
 

@@ -1,13 +1,13 @@
-import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { CONSUME_SKILL, SKILL_INSTALL_DIR } from "../core/bundle";
 import { safeCopyFilter } from "./copy";
+import { packageAsset } from "../runtime/assets";
+import { replaceDirectoryAtomically } from "./mutation";
 
 /** Absolute path to the consume skill that ships with this tool. */
 function consumeSkillSource(): string {
-  // src/artifact/skill.ts → ../../ = repo root → skills/<consume>
-  return fileURLToPath(new URL(`../../skills/${CONSUME_SKILL}`, import.meta.url));
+  return packageAsset("skills", CONSUME_SKILL) ?? "";
 }
 
 /**
@@ -16,15 +16,13 @@ function consumeSkillSource(): string {
  * the rest of the artifact layer — it never touches src/.
  *
  * Clean overwrite, so a re-install (or `update`) always carries the latest skill.
- * Returns the install path, or null if the skill source can't be located (e.g. a
- * compiled binary shipped without the skills tree) — callers treat that as a no-op.
+ * Returns the install path. A missing source is a broken CLI package and fails the
+ * surrounding transaction instead of silently leaving agents without guidance.
  */
-export function installConsumeSkill(projectDir: string): string | null {
+export function installConsumeSkill(projectDir: string): string {
   const src = consumeSkillSource();
-  if (!existsSync(src)) return null;
+  if (!existsSync(src)) throw new Error("the packaged consume skill could not be found; reinstall @mimrai/patterns");
   const dest = join(projectDir, SKILL_INSTALL_DIR, CONSUME_SKILL);
-  mkdirSync(dirname(dest), { recursive: true });
-  rmSync(dest, { recursive: true, force: true });
-  cpSync(src, dest, { recursive: true, filter: safeCopyFilter });
+  replaceDirectoryAtomically(src, dest, projectDir, (source) => safeCopyFilter(source));
   return dest;
 }

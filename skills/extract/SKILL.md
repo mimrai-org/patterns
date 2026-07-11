@@ -85,6 +85,8 @@ repo's durable docs inline:
 - decision records (ADRs) in the bundle's `adrs/` — format in [ADR-FORMAT.md](./ADR-FORMAT.md)
 - declared boundaries — when a rule is really "X must not import Y", capture it as a glob
   `from → to` entry in the bundle's `boundaries:` block so `detect` can enforce it
+- sibling isolation — when apps, packages, or features must not import one another, capture one
+  segment-level identity in `isolations:` (for example `apps/*/src/**`) plus the architectural `why`
 
 ## 4. Emit (write the bundle)
 
@@ -118,7 +120,7 @@ marketing copy and never rename an existing published pattern. `title` is the cl
 manifest shape is `{ schemaVersion: 2, name, title, version, description, scope, category, targets,
 languages, frameworks, runtimes, tags, aliases, related: [{pattern, relationship, why}], stack,
 structure: [{path, is}], rules: [{path, enforces}], recipes: [{path, when}], adrs: [{path, decides}],
-boundaries: [{from, to, why}] }`. Every discovery array is explicit, even when empty. Empty means the
+boundaries: [{from, to, why}], isolations: [{within, why}] }`. Every discovery array is explicit, even when empty. Empty means the
 pattern is agnostic on that axis; do not use it when the value is merely unknown. Keep `stack` as the
 deduped compatibility view for older clients.
 
@@ -130,8 +132,9 @@ deduped compatibility view for older clients.
   scaffolder. `emit` writes the knowledge bundle only — never the user's `src/`.
 - **The agent writes prose; the CLI writes structure.** You author every `.md`; `emit` only
   serialises `patterns.yaml` and validates. The CLI is LLM-free — it never authors summaries.
-- **Tools are optional accelerators.** Invoke them as `patterns <verb>` (install the CLI
-  once with `bun link`). `scan`/`detect`/`emit` need no API key and run offline. If the
+- **Tools are optional accelerators.** Invoke them as `patterns <verb>` after installing
+  `@mimrai/patterns` globally, or use `npx @mimrai/patterns <verb>`. `scan`/`detect`/`emit`
+  need no API key and run offline. If the
   `patterns` binary is missing or a tool's output is wrong, read the repo directly and continue.
 - **Never auto-fix incongruities.** They seed the grill; the user adjudicates which placement is canonical.
 - **Internal vs shareable is a hard line.** A `shareable` pattern contains zero business nomenclature or

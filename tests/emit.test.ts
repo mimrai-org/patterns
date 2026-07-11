@@ -27,6 +27,7 @@ const MANIFEST: PatternManifest = {
   recipes: [],
   adrs: [],
   boundaries: [],
+  isolations: [],
 };
 
 describe("emit", () => {

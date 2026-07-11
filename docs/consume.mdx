@@ -23,9 +23,9 @@ patterns add <ref>
 
 AGENT (writing code in the repo)
   ├─ discover           the # Project patterns block / .patterns/*/patterns.yaml
-  ├─ orient             read patterns.yaml — the rich index + boundaries
+  ├─ orient             read patterns.yaml — the rich index + boundaries/isolations
   ├─ read on demand     open only the structure/ rules/ recipes/ doc the task needs
-  └─ follow             place code where the pattern says; respect the boundaries
+  └─ follow             place code where the pattern says; respect declared dependency rules
 ```
 
 ---
@@ -61,7 +61,7 @@ deliberate inverse of `extract`, which is user-invoked. It teaches the agent to:
 2. **Orient** — open the relevant `patterns.yaml` *first*: `title`, `description`, `scope`, the explicit
    `category`/target/language/framework/runtime metadata (`stack` is the legacy compatibility view), the
    rich-index one-liners (`structure[].is`, `rules[].enforces`, `recipes[].when`, `adrs[].decides`),
-   and the `boundaries`.
+   plus `boundaries` and sibling `isolations`.
 3. **Read on demand** — open only the one or two docs the task needs (**progressive disclosure**), not
    the whole bundle.
 4. **Follow** — place code where the pattern puts that kind of thing, name it the pattern's way, and

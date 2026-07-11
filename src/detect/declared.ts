@@ -10,7 +10,7 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
-import { boundarySchema, type BoundaryRule } from "../core/schema";
+import { boundarySchema, isolationSchema, type BoundaryRule, type IsolationRule } from "../core/schema";
 import type { FileGraph } from "../scanner/types";
 import type { Incongruity } from "./types";
 
@@ -87,20 +87,30 @@ export function findBoundaryViolations(graph: FileGraph, rules: BoundaryRule[]):
  * file must surface as an error instead of silently disabling enforcement.
  */
 export function loadBoundaries(fileOrDir: string, opts: { strict?: boolean } = {}): BoundaryRule[] {
+  return loadDeclared(fileOrDir, opts).boundaries;
+}
+
+export function loadDeclared(
+  fileOrDir: string,
+  opts: { strict?: boolean } = {},
+): { boundaries: BoundaryRule[]; isolations: IsolationRule[] } {
   let file = fileOrDir;
   try {
     if (statSync(fileOrDir).isDirectory()) file = join(fileOrDir, "patterns.yaml");
   } catch {
     if (opts.strict) throw new Error(`boundaries file not found: ${fileOrDir}`);
-    return []; // path does not exist
+    return { boundaries: [], isolations: [] };
   }
   let raw: string;
   try {
     raw = readFileSync(file, "utf8");
   } catch {
     if (opts.strict) throw new Error(`boundaries file not found: ${file}`);
-    return []; // no patterns.yaml here
+    return { boundaries: [], isolations: [] };
   }
-  const doc = parseYaml(raw) as { boundaries?: unknown } | null;
-  return z.array(boundarySchema).parse(doc?.boundaries ?? []);
+  const doc = parseYaml(raw) as { boundaries?: unknown; isolations?: unknown } | null;
+  return {
+    boundaries: z.array(boundarySchema).parse(doc?.boundaries ?? []),
+    isolations: z.array(isolationSchema).parse(doc?.isolations ?? []),
+  };
 }

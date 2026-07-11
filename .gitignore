@@ -3,4 +3,5 @@ dist
 *.log
 .claude
 tmp/
+bench/runs/
 **/.DS_Store

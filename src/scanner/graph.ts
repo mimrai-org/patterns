@@ -63,9 +63,7 @@ const NO_ALIASES: Aliases = { baseUrl: "", hasBaseUrl: false, paths: [] };
 
 function splitStar(s: string): Glob {
   const i = s.indexOf("*");
-  return i < 0
-    ? { pre: s, post: "", star: false }
-    : { pre: s.slice(0, i), post: s.slice(i + 1), star: true };
+  return i < 0 ? { pre: s, post: "", star: false } : { pre: s.slice(0, i), post: s.slice(i + 1), star: true };
 }
 
 /** Best-effort JSONC parse (strips comments + trailing commas); null on failure. */
@@ -292,11 +290,7 @@ function resolveEntry(p: WorkspacePkg, nodes: Set<string>): string | null {
 }
 
 /** Resolve a workspace import like "@repo/ui" or "@repo/ui/button" to a node. */
-function resolveWorkspace(
-  source: string,
-  packages: Map<string, WorkspacePkg>,
-  nodes: Set<string>,
-): string | null {
+function resolveWorkspace(source: string, packages: Map<string, WorkspacePkg>, nodes: Set<string>): string | null {
   // Exact package import — direct lookup, no scan.
   const exact = packages.get(source);
   if (exact) return resolveEntry(exact, nodes);
@@ -343,11 +337,7 @@ function resolveImport(
   for (const p of aliases.paths) {
     let filled: string[] | null = null;
     if (p.star) {
-      if (
-        source.length >= p.pre.length + p.post.length &&
-        source.startsWith(p.pre) &&
-        source.endsWith(p.post)
-      ) {
+      if (source.length >= p.pre.length + p.post.length && source.startsWith(p.pre) && source.endsWith(p.post)) {
         const wildcard = source.slice(p.pre.length, source.length - p.post.length);
         filled = p.targets.map((t) => (t.star ? `${t.pre}${wildcard}${t.post}` : `${t.pre}${t.post}`));
       }

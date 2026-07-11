@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isLoopback, readJsonResponse } from "../runtime/http";
 
 /**
  * Discovery client (ADR-0001): a thin client to the hosted search service at
@@ -10,10 +11,15 @@ import { z } from "zod";
  * SKILLS_API_URL) — useful for private/internal catalogs and tests.
  */
 
-const DEFAULT_BASE = "https://patterns.directory";
+export const DEFAULT_BASE = "https://www.patterns.directory";
 
 export function apiBase(): string {
-  return (process.env.PATTERNS_API_URL || DEFAULT_BASE).replace(/\/+$/, "");
+  const raw = (process.env.PATTERNS_API_URL || DEFAULT_BASE).replace(/\/+$/, "");
+  const url = new URL(raw);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && isLoopback(url))) {
+    throw new Error("PATTERNS_API_URL must use HTTPS (HTTP is allowed only for loopback testing)");
+  }
+  return raw;
 }
 
 export interface CatalogEntry {
@@ -36,6 +42,28 @@ export interface CatalogEntry {
   }>;
   stack: string[];
   installs?: number;
+}
+
+export interface CatalogDetail extends CatalogEntry {
+  schemaVersion?: 1 | 2;
+  commit?: string;
+  owner?: string;
+  ownerVerified?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface SearchFilters {
+  categories?: string[];
+  targets?: string[];
+  languages?: string[];
+  frameworks?: string[];
+  runtimes?: string[];
+}
+
+export interface SearchOptions {
+  limit?: number;
+  filters?: SearchFilters;
 }
 
 /** Raised when the catalog can't be reached or doesn't exist yet (vs. a genuine search failure). */
@@ -74,12 +102,50 @@ const responseSchema = z.object({
   skills: z.array(entrySchema).optional(),
 });
 
-export async function search(query: string, limit = 20): Promise<CatalogEntry[]> {
-  const url = `${apiBase()}/api/search?q=${encodeURIComponent(query)}&limit=${limit}`;
+const detailSchema = entrySchema.extend({
+  schemaVersion: z.union([z.literal(1), z.literal(2)]).optional(),
+  commit: z.string().optional(),
+  owner: z.string().optional(),
+  ownerVerified: z.boolean().optional(),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
+});
+
+export async function getCatalogPattern(selector: { ref?: string; name?: string }): Promise<CatalogDetail | null> {
+  if (!!selector.ref === !!selector.name) throw new Error("catalog detail requires exactly one of ref or name");
+  const params = new URLSearchParams(selector.ref ? { ref: selector.ref } : { name: selector.name! });
+  const response = await fetch(`${apiBase()}/api/patterns?${params}`, {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`catalog detail failed: ${response.status} ${response.statusText}`);
+  const body = z.object({ data: detailSchema }).parse(await readJsonResponse(response));
+  const value = body.data;
+  return { ...value, ref: value.ref ?? value.source ?? "", stack: value.stack } as CatalogDetail;
+}
+
+export async function search(query = "", options: SearchOptions | number = {}): Promise<CatalogEntry[]> {
+  const normalized = typeof options === "number" ? { limit: options } : options;
+  const limit = normalized.limit ?? 20;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50)
+    throw new Error("search limit must be an integer from 1 to 50");
+  const params = new URLSearchParams({ q: query, limit: String(limit) });
+  const mappings: Array<[keyof SearchFilters, string]> = [
+    ["categories", "category"],
+    ["targets", "target"],
+    ["languages", "language"],
+    ["frameworks", "framework"],
+    ["runtimes", "runtime"],
+  ];
+  for (const [field, key] of mappings) {
+    for (const value of normalized.filters?.[field] ?? []) params.append(key, value);
+  }
+  const url = `${apiBase()}/api/search?${params}`;
 
   let res: Response;
   try {
-    res = await fetch(url, { headers: { accept: "application/json" } });
+    res = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(10_000) });
   } catch (err) {
     throw new CatalogUnavailableError(
       `could not reach catalog at ${apiBase()}: ${err instanceof Error ? err.message : String(err)}`,
@@ -93,7 +159,7 @@ export async function search(query: string, limit = 20): Promise<CatalogEntry[]>
     throw new Error(`catalog search failed: ${res.status} ${res.statusText}`);
   }
 
-  const parsed = responseSchema.parse(await res.json());
+  const parsed = responseSchema.parse(await readJsonResponse(res));
   const rows = parsed.data ?? parsed.patterns ?? parsed.skills ?? [];
 
   return rows

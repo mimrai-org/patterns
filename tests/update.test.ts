@@ -64,8 +64,32 @@ describe("update", () => {
     expect(process.exitCode).toBe(1);
     expect(existsSync(join(proj, ".patterns", "demo"))).toBe(true);
     expect(existsSync(join(proj, ".patterns", "renamed-demo"))).toBe(false);
-    expect(readFileSync(join(proj, ".patterns", "demo", "patterns.yaml"), "utf8")).toContain(
-      "version: 0.1.0",
-    );
+    expect(readFileSync(join(proj, ".patterns", "demo", "patterns.yaml"), "utf8")).toContain("version: 0.1.0");
+  });
+
+  it("returns failure when a bulk update only partially succeeds", async () => {
+    const proj = tmp();
+    const good = writeBundle(join(tmp(), "good"), "0.1.0", "good");
+    const missing = writeBundle(join(tmp(), "missing"), "0.1.0", "missing");
+    await add(good, proj, { yes: true });
+    await add(missing, proj, { yes: true });
+    writeBundle(good, "0.2.0", "good");
+    rmSync(missing, { recursive: true, force: true });
+
+    process.exitCode = 0;
+    await update(undefined, proj);
+    expect(process.exitCode).toBe(1);
+    expect(readFileSync(join(proj, ".patterns", "good", "patterns.yaml"), "utf8")).toContain("version: 0.2.0");
+    expect(existsSync(join(proj, ".patterns", "missing"))).toBe(true);
+  });
+
+  it("restores the previous bundle when the agent-file transaction fails", async () => {
+    const proj = tmp();
+    const bundle = writeBundle(join(tmp(), "rollback"), "0.1.0", "rollback");
+    await add(bundle, proj, { yes: true });
+    writeBundle(bundle, "0.2.0", "rollback");
+    writeFileSync(join(proj, "AGENTS.md"), "<!-- patterns:start -->\nunfinished\n");
+    await expect(update("rollback", proj)).rejects.toThrow(/orphan/);
+    expect(readFileSync(join(proj, ".patterns", "rollback", "patterns.yaml"), "utf8")).toContain("version: 0.1.0");
   });
 });

@@ -19,9 +19,7 @@ function stronglyConnected(files: string[], edges: Map<string, Set<string>>): st
   // iterative DFS to stay cycle-safe on large graphs.
   for (const root of files) {
     if (index.has(root)) continue;
-    const work: Array<{ node: string; next: number; succs: string[] }> = [
-      { node: root, next: 0, succs: [] },
-    ];
+    const work: Array<{ node: string; next: number; succs: string[] }> = [{ node: root, next: 0, succs: [] }];
     while (work.length > 0) {
       const frame = work[work.length - 1] as { node: string; next: number; succs: string[] };
       const { node } = frame;

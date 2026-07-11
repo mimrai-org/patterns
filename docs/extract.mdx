@@ -24,7 +24,7 @@ it is exposed as a flag.
 ```text
 AGENT (protagonist) — reads the repo directly; its understanding is authoritative
   ├─ scan    (Fase 1, CLI tool)   structure map: tree-sitter + def/ref graph + PageRank
-  ├─ detect  (Fase 2, CLI tool)   reflexion diff: cycles + layer violations + declared boundaries
+  ├─ detect  (Fase 2, CLI tool)   reflexion diff: cycles + layer violations + declared rules
   ├─ grill   (Fase 3, the skill)  adjudicate with the user, one question at a time
   └─ emit    (Fase 4, CLI tool)   the agent writes the prose; the CLI serializes + validates
 ```
@@ -71,6 +71,7 @@ Design rule: it emits only **intent-independent, high-signal structural facts**.
 | `cycles.ts` | `findCycles` (Tarjan SCC) | Import cycles — a global topological fact the LLM misses at scale. Confidence 1 (it is a fact, not a heuristic). |
 | `boundaries.ts` | `findLayerViolations` | Back-edges (inner depends on outer, 0.9) and skip-edges (jumps a layer, 0.6) against the inferred layering. Knob: `maxLayerSkip`. |
 | `declared.ts` | `findBoundaryViolations` (glob from-to), `loadBoundaries`, `globToRegExp` | **The payoff:** enforces the boundary *declared* in the grill (the `boundaries:` block of `patterns.yaml`) against the import graph. Confidence 1. |
+| `isolations.ts` | `findIsolationViolations` | Enforces one captured sibling identity from `isolations[].within`; cross-sibling imports have confidence 1. |
 | `findings.ts` | `detectProject` to `DetectFindings` | **The assembler.** Combines cycles + layer violations + boundary violations; excludes tests; `DetectOptions` threads every knob. |
 
 **CLI:** `patterns detect [path]` prints `DetectFindings` JSON.
@@ -122,6 +123,7 @@ never auto-generates an uncurated bundle (an auto-generated bundle performs wors
 
 Schema v2 separates the immutable `name` from the human `title` and requires explicit discovery
 metadata: `category`, `targets`, `languages`, `frameworks`, `runtimes`, `tags`, `aliases`, and `related`.
+The additive `isolations` array declares sibling isolation without breaking existing v1/v2 manifests.
 An empty explicit facet means agnostic; a missing field belongs to a legacy v1 manifest and means
 unknown. `stack` remains populated for older clients. Unknown additive fields survive parse/serialize.
 
@@ -185,7 +187,10 @@ detect [path]
 
 init <name>
   --version <semver>         starting manifest version                    (default 0.1.0)
-  --description <text>       one-line description                         (default: a TODO placeholder)
+  --description <text>       required one-line description
+  --category <value>         required discovery category
+  --target/--language/--framework/--runtime <value|none>
+                             required axes; repeat or separate with commas
 ```
 
 **Kept internal on purpose** (exposing them only breaks things): the PageRank damping factor, the

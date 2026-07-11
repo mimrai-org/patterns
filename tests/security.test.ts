@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseManifest } from "../src/core/parse";
@@ -8,7 +8,7 @@ import { sanitizeInline } from "../src/core/sanitize";
 import { materialize, writeOrigin } from "../src/artifact/materialize";
 import { unmaterialize } from "../src/artifact/remove";
 import { writeRouter } from "../src/artifact/router";
-import { toIndexRef } from "../src/registry/git-source";
+import { parseRef, toIndexRef } from "../src/registry/git-source";
 import { parseOriginUrl } from "../src/registry/detect-ref";
 import { loadBoundaries } from "../src/detect/declared";
 import { add } from "../src/cli/add";
@@ -63,9 +63,22 @@ describe("safe name (SEC-1/SEC-2)", () => {
     const rogue: Pattern = {
       root: bundleRoot,
       // hand-built to bypass the schema and exercise materialize's own guard
-      manifest: { schemaVersion: 1, name: "../../escaped", version: "0.1.0", description: "x", scope: "internal", stack: [], structure: [], rules: [], recipes: [], adrs: [], boundaries: [] },
+      manifest: {
+        schemaVersion: 1,
+        name: "../../escaped",
+        version: "0.1.0",
+        description: "x",
+        scope: "internal",
+        stack: [],
+        structure: [],
+        rules: [],
+        recipes: [],
+        adrs: [],
+        boundaries: [],
+        isolations: [],
+      },
     };
-    expect(() => materialize(rogue, proj)).toThrow(/unsafe name/);
+    expect(() => materialize(rogue, proj)).toThrow(/outside project|unsafe name/);
     expect(() => writeOrigin("../../escaped", { ref: "x" }, proj)).toThrow(/unsafe name/);
   });
 
@@ -76,6 +89,16 @@ describe("safe name (SEC-1/SEC-2)", () => {
     writeFileSync(join(victim, "data.txt"), "secret");
     expect(() => unmaterialize("../victim", proj)).toThrow(/invalid pattern name/);
     expect(existsSync(join(victim, "data.txt"))).toBe(true);
+  });
+
+  it("refuses a managed directory symlinked outside the project", () => {
+    const proj = tmp();
+    const outside = tmp();
+    writeFileSync(join(outside, "victim.txt"), "keep");
+    symlinkSync(outside, join(proj, ".patterns"), "dir");
+    const bundle = writeBundle(join(tmp(), "safe"));
+    expect(() => materialize(parseManifest(bundle), proj)).toThrow(/external symlink/);
+    expect(readFileSync(join(outside, "victim.txt"), "utf8")).toBe("keep");
   });
 });
 
@@ -119,6 +142,16 @@ describe("add local install (SEC-6/GAP-4, SHA .origin)", () => {
     const origin = JSON.parse(readFileSync(join(proj, ".patterns", "localpat", ".origin"), "utf8"));
     expect(origin.ref).toBe(bundle);
   });
+
+  it("rolls back a new install when agent integration cannot be updated", async () => {
+    const proj = tmp();
+    const bundle = writeBundle(join(tmp(), "rollback"), { name: "rollback" });
+    const agents = "# Human\n\n<!-- patterns:start -->\nunfinished\n";
+    writeFileSync(join(proj, "AGENTS.md"), agents);
+    await expect(add(bundle, proj, { yes: true })).rejects.toThrow(/orphan/);
+    expect(existsSync(join(proj, ".patterns", "rollback"))).toBe(false);
+    expect(readFileSync(join(proj, "AGENTS.md"), "utf8")).toBe(agents);
+  });
 });
 
 describe("patterns check (WS-5)", () => {
@@ -160,6 +193,12 @@ describe("ref grammar (BUG-16)", () => {
     expect(toIndexRef("acme/repo.git")).toBe("acme/repo");
     expect(toIndexRef("acme/repo/sub/dir")).toBe("acme/repo/sub/dir");
     expect(toIndexRef(tmp())).toBeNull(); // existing local dir → not indexable
+    expect(toIndexRef("gitlab.com/acme/repo")).toBeNull();
+  });
+
+  it("rejects Git subdirectory traversal and preserves missing local paths as local errors", () => {
+    expect(() => parseRef("acme/repo/../../outside")).toThrow(/traversal/);
+    expect(() => parseRef("/definitely/missing/pattern")).toThrow(/local pattern path/);
   });
 
   it("parseOriginUrl keeps the host for non-GitHub and preserves segments", () => {

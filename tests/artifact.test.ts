@@ -111,19 +111,28 @@ describe("writeRouter — multi-format agent files", () => {
     expect(startCount(body)).toBe(1);
   });
 
-  it("self-heals a malformed block (orphan START, no END) to a single clean block", () => {
+  it("refuses an orphan marker without changing human content", () => {
     const dir = tmp();
     const file = join(dir, "AGENTS.md");
     // an unclosed managed region with a human heading before it
     writeFileSync(file, "# Mine\n\n<!-- patterns:start -->\nstale half-block\n");
 
+    const before = readFileSync(file, "utf8");
+    expect(() => writeRouter(dir)).toThrow(/orphan/);
+    expect(readFileSync(file, "utf8")).toBe(before);
+  });
+
+  it("collapses duplicate complete blocks but preserves text between them", () => {
+    const dir = tmp();
+    const file = join(dir, "AGENTS.md");
+    writeFileSync(
+      file,
+      `${MARKER_START}\nold\n${MARKER_END}\n\nkeep between\n\n${MARKER_START}\nold 2\n${MARKER_END}\n`,
+    );
     writeRouter(dir);
-    writeRouter(dir); // two ordinary syncs (as add/update/remove would do)
     const body = readFileSync(file, "utf8");
-    expect(startCount(body)).toBe(1); // never duplicated
-    expect(body.split(MARKER_END).length - 1).toBe(1); // exactly one end marker
-    expect(body).toContain("# Mine"); // content BEFORE the orphan marker survives
-    expect(body).toContain("# Project patterns");
+    expect(startCount(body)).toBe(1);
+    expect(body).toContain("keep between");
   });
 
   it("keeps the Cursor frontmatter exactly once across re-syncs", () => {
@@ -191,5 +200,13 @@ describe("remove → re-wires the agent files", () => {
     expect(startCount(body)).toBe(1);
     expect(existsSync(join(dir, INSTALL_DIR, "demo"))).toBe(false); // bundle gone
     expect(existsSync(join(dir, ".claude/skills/consume/SKILL.md"))).toBe(true); // skill stays
+  });
+
+  it("restores the bundle when re-wiring fails", () => {
+    const dir = tmp();
+    installFakePattern(dir, "demo", "a demo pattern");
+    writeFileSync(join(dir, "AGENTS.md"), `${MARKER_START}\nunfinished\n`);
+    expect(() => remove("demo", dir)).toThrow(/orphan/);
+    expect(existsSync(join(dir, INSTALL_DIR, "demo", "patterns.yaml"))).toBe(true);
   });
 });

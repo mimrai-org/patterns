@@ -7,10 +7,7 @@ import type { FileGraph } from "../src/scanner/types";
 const intended = (layers: string[] | null): IntendedPattern => ({
   stack: [],
   dominant: [],
-  layering:
-    layers === null
-      ? null
-      : { layers, ranks: [...new Set(layers.map(layerRank))].sort((a, b) => a - b) },
+  layering: layers === null ? null : { layers, ranks: [...new Set(layers.map(layerRank))].sort((a, b) => a - b) },
 });
 
 function graph(edges: Array<[string, string]>): FileGraph {

@@ -45,11 +45,7 @@ describe("inferIntended", () => {
   });
 
   it("returns null layering when no layer keywords are dominant", () => {
-    const conventions: Convention[] = [
-      conv("suffix:spec", 4),
-      conv("suffix:test", 3),
-      conv("ext:.ts", 10),
-    ];
+    const conventions: Convention[] = [conv("suffix:spec", 4), conv("suffix:test", 3), conv("ext:.ts", 10)];
     const intended = inferIntended(conventions, []);
     expect(intended.layering).toBeNull();
   });
@@ -61,11 +57,7 @@ describe("inferIntended", () => {
 
   it("collapses same-rank synonyms so two of them are not two layers — BUG-2", () => {
     // service + facade are both rank-1 → one distinct layer → below minLayers(2).
-    const conventions: Convention[] = [
-      conv("suffix:service", 5),
-      conv("suffix:facade", 4),
-      conv("ext:.ts", 20),
-    ];
+    const conventions: Convention[] = [conv("suffix:service", 5), conv("suffix:facade", 4), conv("ext:.ts", 20)];
     expect(inferIntended(conventions, []).layering).toBeNull();
   });
 

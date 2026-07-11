@@ -1,0 +1,30 @@
+schemaVersion: 2
+name: modular-backend-benchmark
+title: Modular Backend Benchmark
+version: 0.1.0
+description: Keep backend roles together by feature and prevent controllers from reaching repositories.
+scope: internal
+category: code-organization
+targets: [backend-application]
+languages: [typescript]
+frameworks: []
+runtimes: [node]
+tags: [feature-module, benchmark]
+aliases: []
+related: []
+stack: [typescript, node]
+structure:
+  - path: structure/modules.md
+    is: Each feature owns its controller, service, repository, and entity.
+rules:
+  - path: rules/dependencies.md
+    enforces: Controllers call services and never repositories directly.
+recipes: []
+adrs: []
+boundaries:
+  - from: src/modules/**/*.controller.ts
+    to: src/modules/**/*.repository.ts
+    why: Controllers route persistence through services.
+isolations:
+  - within: src/modules/*/**
+    why: Features communicate through explicit contracts.

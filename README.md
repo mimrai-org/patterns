@@ -6,13 +6,14 @@ The CLI is LLM-free and deterministic; your coding agent supplies the intelligen
 
 ## Install
 
-Built for [Bun](https://bun.sh) (`engines.bun >= 1.1`). The CLI is distributed git-native — clone it and link once for a global `patterns` on your PATH:
+The CLI runs on Node.js 20 or newer and is published as `@mimrai/patterns`:
 
 ```sh
-git clone <repo> && cd patterns
-bun install
-bun link                           # exposes `patterns` globally
+npm install --global @mimrai/patterns
+patterns --version
 ```
+
+For a one-off command, use `npx @mimrai/patterns --help`. Pattern bundles themselves remain Git-native: the catalog discovers them, while `patterns add` installs directly from a Git ref.
 
 ## Use
 
@@ -25,8 +26,7 @@ patterns <command> --help          # a command's options and defaults
 
 ```sh
 bun bin/patterns.ts <command>      # run from a clone without linking
-bun test                           # run the test suite
-bun run typecheck                  # tsc --noEmit
+bun run check                      # lint, format, types, tests, Node/package smoke
 ```
 
 ## Commands
@@ -39,12 +39,13 @@ remove <name>      uninstall a pattern
 check [path]       verify the repo's imports respect installed patterns' boundaries
 sync [dir]         install the consume skill + wire the agent files to follow patterns
 validate [path]    check patterns.yaml + that the rich index matches real files
-scan [path]        emit a structure-map (findings JSON) of a codebase            (v2)
-detect [path]      emit architectural incongruities (reflexion diff JSON)        (v2)
-emit [dir]         write a bundle from a manifest JSON on stdin                  (v2)
-find <query>       search the patterns.directory catalog                          (v2)
-update [name]      refresh installed pattern(s)                                   (v2)
-publish [ref]      register a pattern in the patterns.directory index (auth)     (v2)
+scan [path]        emit a structure-map (findings JSON) of a codebase
+detect [path]      emit architectural incongruities (reflexion diff JSON)
+emit [dir]         write a bundle from a manifest JSON on stdin
+find [query]       browse or search the patterns.directory catalog
+inspect <selector> inspect a catalog entry, Git ref, or local bundle before install
+update [name]      refresh installed pattern(s)
+publish [ref]      register a pattern in the patterns.directory index (auth)
 ```
 
 Run `patterns <command> --help` for a command's options and defaults.
@@ -55,7 +56,7 @@ Run `patterns <command> --help` for a command's options and defaults.
 
 ```yaml
 schemaVersion: 2
-name: vertical-slice-use-case        # immutable slug: refs, ownership, .patterns/<name>
+name: vertical-slice-use-case        # immutable ID: namespace, relations, .patterns/<name>
 title: Backend Features Organized by Use Case
 version: 0.2.0
 description: Keep each backend operation together as one independently changeable feature.
@@ -68,6 +69,9 @@ runtimes: [node]
 tags: [vertical-slice, use-case]
 aliases: [vertical slice architecture]
 related: []
+isolations:
+  - within: apps/*/src/**
+    why: Applications communicate through published contracts.
 stack: [typescript, node]            # retained for older clients
 ```
 
@@ -75,6 +79,24 @@ stack: [typescript, node]            # retained for older clients
 human-readable label shown by the CLI and registry. A missing `schemaVersion` is legacy v1 and remains
 valid. Schema v2 requires the discovery fields explicitly so the index can distinguish “agnostic”
 (`[]`) from “not classified yet” (a missing v1 field). Facet values are normalized to kebab-case.
+
+The separate `ref` (`owner/repo[/subdir][#revision]`) is the Git address. `boundaries` forbid a declared `from → to` dependency; `isolations` capture one sibling identity with a segment-level `*` and forbid imports between different captures.
+
+`patterns init` creates an honest schema-v2 bundle. On a terminal it asks for missing classification; in automation, pass `--description`, `--category`, and each axis explicitly (`--framework none` means framework-independent).
+
+## Discover before installing
+
+```sh
+patterns find backend --language typescript --runtime node
+patterns inspect vertical-slice-use-case
+patterns inspect owner/repo/subdir#commit --json
+```
+
+`find` preserves server relevance and supports category, target, language, framework, and runtime filters. `inspect` resolves catalog entries at their indexed commit and prints the complete manifest, relationships, guide index, boundaries, isolations, and a pinned install command.
+
+## Safety model
+
+Bundles, Git repositories, catalog responses, and existing project files are untrusted. Installs are size-bounded and staged before replacement; managed files are written transactionally; external symlinks and ref traversal are rejected. Publishing sends GitHub credentials only to the canonical HTTPS catalog. A custom catalog requires HTTPS and `PATTERNS_ALLOW_CUSTOM_AUTH=1` before credentials are sent.
 
 ## The extract flow
 

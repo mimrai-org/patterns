@@ -9,9 +9,7 @@ export function validate(path = process.cwd()): void {
   const issues = validatePattern(pattern);
 
   if (!issues.length) {
-    console.log(
-      `✓ ${sanitizeInline(patternTitle(pattern.manifest))} (${pattern.manifest.name}) is valid`,
-    );
+    console.log(`✓ ${sanitizeInline(patternTitle(pattern.manifest))} (${pattern.manifest.name}) is valid`);
     return;
   }
   for (const i of issues) {

@@ -7,15 +7,9 @@ import { buildGraph } from "../src/scanner/graph";
 function fixture(): string {
   const dir = mkdtempSync(join(tmpdir(), "patterns-graph-"));
   // a imports b (relative, extensionless) and calls a name b defines.
-  writeFileSync(
-    join(dir, "a.ts"),
-    `import { Greeter } from "./b";\nconst g = new Greeter();\ngreet();\n`,
-  );
+  writeFileSync(join(dir, "a.ts"), `import { Greeter } from "./b";\nconst g = new Greeter();\ngreet();\n`);
   // b defines the class + function a references.
-  writeFileSync(
-    join(dir, "b.ts"),
-    `export class Greeter {}\nexport function greet() { return "hi"; }\n`,
-  );
+  writeFileSync(join(dir, "b.ts"), `export class Greeter {}\nexport function greet() { return "hi"; }\n`);
   // c is unrelated.
   writeFileSync(join(dir, "c.ts"), `export const unrelated = 42;\n`);
   return dir;

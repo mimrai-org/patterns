@@ -1,4 +1,6 @@
-# The CLI is invoked as a global `patterns` binary, installed git-native
+# The CLI is invoked as a global `patterns` binary
+
+> Superseded by [ADR-0015](0015-node-npm-cli-distribution.md). This document records the earlier distribution decision.
 
 The `extract` skill and all user-facing docs invoke the CLI as bare `patterns <verb>` (e.g. `patterns scan .`). The CLI is obtained git-native — clone the repo and `bun link` it — exactly as patterns themselves are distributed (ADR-0001). There is no npm publish step yet, and the docs deliberately do **not** tell anyone to run `npx patterns`.
 
@@ -8,4 +10,4 @@ This is worth recording because it is surprising and a real trade-off: a Bun CLI
 
 ## Status
 
-accepted
+superseded by ADR-0015

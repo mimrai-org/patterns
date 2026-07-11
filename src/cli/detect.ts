@@ -1,5 +1,5 @@
-import type { BoundaryRule } from "../core/schema";
-import { loadBoundaries } from "../detect/declared";
+import type { BoundaryRule, IsolationRule } from "../core/schema";
+import { loadDeclared } from "../detect/declared";
 import { detectProject } from "../detect/findings";
 import { parseLayers } from "../detect/layers";
 import { boolFlag, firstPositional, listFlag, numFlag, parseArgs, strFlag } from "./args";
@@ -22,14 +22,16 @@ export async function detect(args: string[] = []): Promise<void> {
 
   const explicit = strFlag(p, "boundaries");
   let boundaries: BoundaryRule[] = [];
+  let isolations: IsolationRule[] = [];
   if (explicit) {
     // Explicit path: a missing/typo'd file is an error, not a silent no-op.
-    boundaries = loadBoundaries(explicit, { strict: true });
+    ({ boundaries, isolations } = loadDeclared(explicit, { strict: true }));
   } else {
     try {
-      boundaries = loadBoundaries(path); // auto-read repo-root patterns.yaml, if any
+      ({ boundaries, isolations } = loadDeclared(path));
     } catch {
       boundaries = []; // a malformed repo-local file shouldn't break an unrelated scan
+      isolations = [];
     }
   }
 
@@ -44,6 +46,7 @@ export async function detect(args: string[] = []): Promise<void> {
     minLayers: numFlag(p, "min-layers"),
     topConventions: numFlag(p, "top-conventions"),
     boundaries,
+    isolations,
   });
   process.stdout.write(`${JSON.stringify(findings, null, 2)}\n`);
 }

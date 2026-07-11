@@ -51,7 +51,7 @@ Fase 4 CLI verb — serializes the curated manifest and writes/validates the pat
 _Avoid_: expecting `emit` to author the prose (the agent writes the docs; `emit` serializes structure)
 
 **validate**:
-v1 CLI verb — checks a bundle's integrity: `patterns.yaml` parses, the required files exist, and every rich-index path points at a real file confined inside its own section. The LLM-free correctness gate behind `add` and the author's loop.
+CLI verb — checks a bundle's integrity: `patterns.yaml` parses, the required files exist, and every rich-index path points at a real file confined inside its own section. The LLM-free correctness gate behind `add` and the author's loop.
 _Avoid_: confusing it with `detect` (validate checks a *bundle* is well-formed; detect analyzes a *source repo*'s architecture)
 
 **check**:
@@ -103,3 +103,7 @@ _Avoid_: treating an incongruity as an error to silently repair, or expecting `d
 **Boundary (declared)**:
 A machine-checkable `from → to` forbid rule in `patterns.yaml`'s `boundaries:` block — the intent the grill captured for "this part must not reach that one" (e.g. `packages/ai/** → packages/db/**`). `detect` checks the repo's import graph against it and flags each forbidden edge as a boundary-violation. The enforceable mirror of the prose rules/, and the *declared* intent the inferred detectors deliberately lack.
 _Avoid_: confusing a declared boundary (stated intent, enforced) with an inferred incongruity (a guess); the agent declares boundaries in the grill, `detect` only enforces them
+
+**Isolation (declared)**:
+A machine-checkable sibling rule in `patterns.yaml`: `within` contains one segment-level `*` whose captured value identifies an app, package, or feature. Imports within the same capture are allowed; imports between different captures are `isolation-violation`s. Use it for “apps must not import other apps,” where a plain `from → to` boundary would also reject internal app imports.
+_Avoid_: using more than one identity capture; treating `**` as an identity; expanding sibling pairs manually.

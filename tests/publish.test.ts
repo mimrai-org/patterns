@@ -8,6 +8,7 @@ let lastAuth: string | null;
 beforeAll(() => {
   // publish now reads a GitHub token (env first); set one so tests don't shell out to `gh`.
   process.env.GITHUB_TOKEN = "test-token";
+  process.env.PATTERNS_ALLOW_CUSTOM_AUTH = "1";
   server = Bun.serve({
     port: 0,
     async fetch(req) {
@@ -46,10 +47,7 @@ beforeAll(() => {
           { status: 201 },
         );
       }
-      return Response.json(
-        { name: "demo", ref, version: "1.2.0", stack: ["node"], installs: 7 },
-        { status: 201 },
-      );
+      return Response.json({ name: "demo", ref, version: "1.2.0", stack: ["node"], installs: 7 }, { status: 201 });
     },
   });
   process.env.PATTERNS_API_URL = `http://localhost:${server.port}`;
@@ -59,6 +57,7 @@ afterAll(() => {
   server.stop(true);
   delete process.env.PATTERNS_API_URL;
   delete process.env.GITHUB_TOKEN;
+  delete process.env.PATTERNS_ALLOW_CUSTOM_AUTH;
 });
 
 beforeEach(() => {
@@ -93,6 +92,19 @@ describe("publish", () => {
   it("rejects a malformed ref locally without calling the server", async () => {
     await expect(publish("not-a-ref")).rejects.toBeInstanceOf(PublishError);
     expect(lastBody).toBeUndefined();
+  });
+
+  it("refuses credentials to an untrusted custom catalog", async () => {
+    delete process.env.PATTERNS_ALLOW_CUSTOM_AUTH;
+    try {
+      await expect(publish("acme/repo")).rejects.toThrow(/refusing to send a GitHub token/);
+    } finally {
+      process.env.PATTERNS_ALLOW_CUSTOM_AUTH = "1";
+    }
+  });
+
+  it("rejects publishing a non-GitHub ref until the index supports host identities", async () => {
+    await expect(publish("gitlab.com/acme/repo")).rejects.toThrow(/invalid ref/);
   });
 
   it("surfaces the server error message for a 404", async () => {

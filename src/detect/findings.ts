@@ -7,7 +7,7 @@
  * Policy knobs (layer vocabulary, thresholds, what to skip/treat as a
  * test) are agent-supplied via DetectOptions; defaults match the historical behaviour.
  */
-import type { BoundaryRule } from "../core/schema";
+import type { BoundaryRule, IsolationRule } from "../core/schema";
 import { buildGraph } from "../scanner/graph";
 import { assertProjectDir, detectConventions, isTestFile, listFiles } from "../scanner/inventory";
 import { detectStack } from "../scanner/stack";
@@ -16,6 +16,7 @@ import { findLayerViolations } from "./boundaries";
 import { findCycles } from "./cycles";
 import { findBoundaryViolations } from "./declared";
 import { inferIntended } from "./intended";
+import { findIsolationViolations } from "./isolations";
 import { DEFAULT_LAYER_MODEL, makeLayerModel, type LayerModel } from "./layers";
 import type { DetectFindings, Incongruity, IntendedPattern } from "./types";
 
@@ -31,6 +32,7 @@ export interface DetectOptions {
   minLayers?: number; // min distinct layers before a layering is inferred (default 2)
   topConventions?: number; // dominant conventions summarized in convergences (default 6)
   boundaries?: BoundaryRule[]; // declared from→to forbid rules to enforce
+  isolations?: IsolationRule[];
 }
 
 function family(signal: string): string {
@@ -41,12 +43,7 @@ function family(signal: string): string {
 const pct = (share: number) => `${Math.round(share * 100)}%`;
 
 /** Edges that respect the layering (same layer or within `maxSkip` layers inward). */
-function countRespectedLayerEdges(
-  graph: FileGraph,
-  ranks: number[],
-  model: LayerModel,
-  maxSkip: number,
-): number {
+function countRespectedLayerEdges(graph: FileGraph, ranks: number[], model: LayerModel, maxSkip: number): number {
   // Compressed position among the distinct canonical ranks present (see findLayerViolations).
   const compressed = new Map(ranks.map((r, i) => [r, i] as const));
   const posOf = (file: string): number | undefined => {
@@ -126,11 +123,8 @@ export async function detectProject(projectDir: string, opts: DetectOptions = {}
     ...findCycles(graph),
     ...findLayerViolations(graph, intended, { model, maxLayerSkip: maxSkip }),
     ...findBoundaryViolations(graph, opts.boundaries ?? []),
-  ].sort(
-    (a, b) =>
-      b.confidence - a.confidence ||
-      a.files.join(" ").localeCompare(b.files.join(" ")),
-  );
+    ...findIsolationViolations(graph, opts.isolations ?? []),
+  ].sort((a, b) => b.confidence - a.confidence || a.files.join(" ").localeCompare(b.files.join(" ")));
 
   return {
     root: projectDir,

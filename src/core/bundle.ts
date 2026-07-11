@@ -27,6 +27,8 @@ export const ORIGIN_FILE = ".origin";
  * hold a bare ref string, handled on read.
  */
 export interface Origin {
+  /** Explicit source kind prevents missing local paths being reinterpreted as remote refs. */
+  kind?: "local" | "git";
   ref: string;
   /** Commit SHA the ref resolved to at install time; absent for local installs. */
   sha?: string;

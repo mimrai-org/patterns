@@ -10,7 +10,7 @@
 
 import type { ImportStats } from "../scanner/types";
 
-export type IncongruityKind = "cycle" | "layer-violation" | "boundary-violation";
+export type IncongruityKind = "cycle" | "layer-violation" | "boundary-violation" | "isolation-violation";
 
 /** A scored architectural incongruity — surfaced for adjudication, never auto-fixed. */
 export interface Incongruity {

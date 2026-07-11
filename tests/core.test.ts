@@ -1,7 +1,7 @@
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { describe, expect, it } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "bun:test";
 import { parseManifest, serializeManifest } from "../src/core/parse";
 import { manifestSchema } from "../src/core/schema";
 import { validatePattern } from "../src/core/validate";
@@ -81,6 +81,43 @@ description: Missing explicit metadata arrays.
     expect(() => parseManifest(dir)).toThrow(/targets|languages|frameworks|runtimes|tags|aliases|related/);
   });
 
+  it("rejects manifests larger than 256 KiB before parsing", () => {
+    const dir = bundle(`${MANIFEST}\n# ${"x".repeat(256 * 1024)}`);
+    expect(() => parseManifest(dir)).toThrow(/patterns\.yaml exceeds 262144 bytes/);
+  });
+
+  it("accepts one sibling capture for isolations and rejects ambiguous captures", () => {
+    const base = {
+      schemaVersion: 2 as const,
+      name: "isolated",
+      title: "Isolated",
+      version: "0.1.0",
+      description: "d",
+      scope: "shareable" as const,
+      category: "architecture",
+      targets: [],
+      languages: [],
+      frameworks: [],
+      runtimes: [],
+      tags: [],
+      aliases: [],
+      related: [],
+      stack: [],
+      structure: [],
+      rules: [],
+      recipes: [],
+      adrs: [],
+      boundaries: [],
+    };
+    expect(
+      manifestSchema.safeParse({ ...base, isolations: [{ within: "apps/*/src/**", why: "siblings stay isolated" }] })
+        .success,
+    ).toBe(true);
+    expect(
+      manifestSchema.safeParse({ ...base, isolations: [{ within: "apps/*/src/*", why: "ambiguous" }] }).success,
+    ).toBe(false);
+  });
+
   it("rejects duplicate facet tokens after normalization", () => {
     const dir = bundle(`
 schemaVersion: 2
@@ -122,9 +159,7 @@ related: []
     expect(
       manifestSchema.safeParse({
         ...base,
-        related: [
-          { pattern: "other-pattern", relationship: "complements", why: "x".repeat(241) },
-        ],
+        related: [{ pattern: "other-pattern", relationship: "complements", why: "x".repeat(241) }],
       }).success,
     ).toBe(false);
   });
@@ -140,9 +175,7 @@ related: []
     serializeManifest(pattern);
     expect(readFileSync(join(dir, "patterns.yaml"), "utf8")).toContain("futureMetadata:");
     expect((parseManifest(dir).manifest as Record<string, unknown>).futureMetadata).toEqual({ searchBoost: 3 });
-    expect((parseManifest(dir).manifest.structure[0] as Record<string, unknown>).futureHint).toBe(
-      "keep-me",
-    );
+    expect((parseManifest(dir).manifest.structure[0] as Record<string, unknown>).futureHint).toBe("keep-me");
   });
 
   it("flags a rich-index entry whose file is missing (drift)", () => {

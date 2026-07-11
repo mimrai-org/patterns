@@ -42,6 +42,7 @@ Recipes become **templates**: "to add a `<feature>`, create `<feature>/<feature>
 - The stack (`node`, `nestjs`, `postgres`) and file-naming conventions (`*.service.ts`, `*.dto.ts`).
 - Dependency and import rules, and the `boundaries:` globs — generalize their *feature* segments
   (`packages/billing/** → …` becomes `packages/<feature>/** → …`) but keep their *layer* segments.
+- Sibling `isolations:` — replace concrete app/package names with one generic `*` identity capture.
 - The principles, the trade-offs, and the *why* in ADRs (an ADR's reasoning is usually already
   domain-free; if it names an entity, swap it for a role).
 
@@ -50,7 +51,7 @@ Recipes become **templates**: "to add a `<feature>`, create `<feature>/<feature>
 - **`patterns.yaml`** — the file the registry indexes and surfaces publicly, so scrub it hardest:
   keep the immutable `name`; write a clear role-based `title` and `description`; normalize the category,
   compatibility facets, tags, aliases, and related-pattern rationale; and state every rich-index summary
-  (`is` / `enforces` / `when` / `decides`) plus each `boundaries[].why` over layers and roles, never named
+  (`is` / `enforces` / `when` / `decides`) plus each `boundaries[].why` and `isolations[].why` over layers and roles, never named
   entities or modules.
 - **`structure/`** — describes roles and where they live, never which entities exist.
 - **`rules/`** — placement/import rules stated over layers and file kinds, never over named modules.

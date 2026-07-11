@@ -30,9 +30,9 @@ touches: previously only `.patterns/` and `AGENTS.md`; now also `.claude/`, `.cu
 but it stays within the descriptive contract — none of these are source, and `src/` is still never
 touched. A future contributor will wonder why `add` writes four agent files and a skill directory; it
 is intentional reach, not scope creep, and the marker convention is what makes it safe to do on every
-install. Resolving the skill source uses `import.meta.url` relative to `src/artifact/skill.ts`, so it
-works for the git-native `bun link` install; a `--compile`d binary without the skills tree degrades to
-a no-op (skill copy returns null), which is acceptable because the documented invocation is git-native.
+install. Resolving the skill source uses package-relative asset lookup that works in both the source
+tree and the published npm package. A missing packaged skill is an installation error rather than a
+silent no-op, because every supported distribution includes the `skills/` tree.
 
 ## Amendment (self-contained block)
 

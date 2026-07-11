@@ -1,10 +1,11 @@
 import { GitSource, disposeClone, parseRef, type ParsedRef } from "../registry/git-source";
 import { validatePattern } from "../core/validate";
-import { materialize, writeOrigin } from "../artifact/materialize";
+import { materialize } from "../artifact/materialize";
 import { syncAgents } from "../artifact/router";
 import { pingInstall } from "../registry/telemetry";
 import { patternTitle } from "../core/metadata";
 import { sanitizeInline } from "../core/sanitize";
+import { confirmQuestion } from "../runtime/io";
 
 /** Fetch a pattern from a git ref and materialize it into the current project (descriptive only). */
 export async function add(ref: string, cwd = process.cwd(), opts: { yes?: boolean } = {}): Promise<void> {
@@ -31,13 +32,12 @@ export async function add(ref: string, cwd = process.cwd(), opts: { yes?: boolea
       return;
     }
 
-    const dest = materialize(pattern, cwd);
-    writeOrigin(
-      pattern.manifest.name,
-      { ref, sha: pattern.sha, resolvedAt: new Date().toISOString() },
+    const dest = materialize(
+      pattern,
       cwd,
+      { kind: parsed.kind, ref, sha: pattern.sha, resolvedAt: new Date().toISOString() },
+      () => syncAgents(cwd),
     );
-    syncAgents(cwd);
     console.log(`installed pattern "${title}" (${pattern.manifest.name}) → ${dest}`);
 
     // Best-effort popularity signal (ADR-0001); never for local paths, never blocks.
@@ -66,5 +66,5 @@ async function confirmInstall(title: string, name: string): Promise<boolean> {
     console.error(`⚠ ${identity} installed from an unpinned ref — pin with owner/repo#<tag|sha> for reproducibility`);
     return true;
   }
-  return confirm(`Install ${identity} from this unpinned ref and let your agent follow it?`);
+  return confirmQuestion(`Install ${identity} from this unpinned ref and let your agent follow it?`);
 }

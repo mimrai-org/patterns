@@ -9,7 +9,12 @@ import type { FileGraph } from "../src/scanner/types";
 function graph(importEdges: Record<string, string[]>): FileGraph {
   const m = new Map<string, Set<string>>();
   for (const [f, tos] of Object.entries(importEdges)) m.set(f, new Set(tos));
-  return { files: Object.keys(importEdges), importEdges: m, tags: new Map(), importStats: { total: 0, resolved: 0, skippedFiles: 0 } };
+  return {
+    files: Object.keys(importEdges),
+    importEdges: m,
+    tags: new Map(),
+    importStats: { total: 0, resolved: 0, skippedFiles: 0 },
+  };
 }
 
 describe("findBoundaryViolations", () => {

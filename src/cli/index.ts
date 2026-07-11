@@ -11,11 +11,18 @@ import { find } from "./find";
 import { update } from "./update";
 import { publishCmd } from "./publish";
 import { sync } from "./sync";
-import { boolFlag, firstPositional, parseArgs } from "./args";
+import { inspectPattern, type InspectSource } from "./inspect";
+import { boolFlag, firstPositional, listFlag, numFlag, parseArgs } from "./args";
 import { COMMAND_HELP, USAGE } from "./help";
+import { packageVersion } from "../runtime/assets";
 
 export async function run(argv: string[]): Promise<void> {
   const [command, ...args] = argv;
+
+  if (command === "--version" || command === "-V" || command === "version") {
+    process.stdout.write(`${packageVersion()}\n`);
+    return;
+  }
 
   // Global help: no command, or help as the command.
   if (command === undefined || command === "-h" || command === "--help" || command === "help") {
@@ -56,10 +63,28 @@ export async function run(argv: string[]): Promise<void> {
     case "emit":
       return emit(args[0]);
     case "find": {
-      const p = parseArgs(args, {});
+      const p = parseArgs(args, { booleans: ["json"] });
       const query = p.positionals.join(" ").trim();
-      requireArg(command, query || undefined, "query");
-      return find(query);
+      return find(query, {
+        limit: numFlag(p, "limit"),
+        filters: {
+          categories: listFlag(p, "category"),
+          targets: listFlag(p, "target"),
+          languages: listFlag(p, "language"),
+          frameworks: listFlag(p, "framework"),
+          runtimes: listFlag(p, "runtime"),
+        },
+        json: boolFlag(p, "json"),
+      });
+    }
+    case "inspect": {
+      const p = parseArgs(args, { booleans: ["json"] });
+      const selector = firstPositional(p);
+      requireArg(command, selector, "selector");
+      const source = p.flags.get("source");
+      const normalized = typeof source === "string" ? source : "auto";
+      if (!["auto", "catalog", "git"].includes(normalized)) throw new Error("--source expects auto, catalog, or git");
+      return inspectPattern(selector!, { source: normalized as InspectSource, json: boolFlag(p, "json") });
     }
     case "update":
       return update(args[0]);

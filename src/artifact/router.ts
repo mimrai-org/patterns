@@ -1,17 +1,11 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import {
-  AGENT_FILES,
-  CONSUME_SKILL,
-  INSTALL_DIR,
-  MARKER_END,
-  MARKER_START,
-  SKILL_INSTALL_DIR,
-} from "../core/bundle";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { AGENT_FILES, CONSUME_SKILL, INSTALL_DIR, MARKER_END, MARKER_START, SKILL_INSTALL_DIR } from "../core/bundle";
 import { sanitizeInline } from "../core/sanitize";
 import { patternTitle } from "../core/metadata";
 import { listInstalled, type InstalledPattern } from "../registry/installed";
 import { installConsumeSkill } from "./skill";
+import { writeFilesAtomically, type ManagedWrite } from "./mutation";
 
 /** Cursor needs frontmatter to know when to apply a rule; we own this file, so we set it. */
 const CURSOR_FRONTMATTER = [
@@ -81,7 +75,7 @@ function buildBlock(installed: InstalledPattern[]): string {
  * The END is required to sit *after* the START, so a stray END before our block is
  * never paired with it. Parent directories are created.
  */
-function upsertManagedBlock(file: string, block: string, createPrefix: string): void {
+function managedBlockContent(file: string, block: string, createPrefix: string): string {
   let existing = "";
   try {
     existing = readFileSync(file, "utf8");
@@ -89,24 +83,38 @@ function upsertManagedBlock(file: string, block: string, createPrefix: string): 
     existing = "";
   }
 
-  const start = existing.indexOf(MARKER_START);
-  // An END only counts if one exists after START; then take the LAST so multiple
-  // blocks between first-START and last-END collapse into the single fresh block.
-  const end = start !== -1 && existing.indexOf(MARKER_END, start) !== -1 ? existing.lastIndexOf(MARKER_END) : -1;
   let next: string;
-  if (start !== -1 && end !== -1) {
-    next = existing.slice(0, start) + block + existing.slice(end + MARKER_END.length);
-  } else if (start !== -1) {
-    console.error(`⚠ ${file}: repaired a malformed patterns block (missing end marker)`);
-    next = existing.slice(0, start) + block;
+  if (existing.includes(MARKER_START) || existing.includes(MARKER_END)) {
+    let cursor = 0;
+    let output = "";
+    let inserted = false;
+    while (cursor < existing.length) {
+      const start = existing.indexOf(MARKER_START, cursor);
+      const strayEnd = existing.indexOf(MARKER_END, cursor);
+      if (start === -1) {
+        if (strayEnd !== -1) throw new Error(`${file}: orphan ${MARKER_END} marker; repair it manually`);
+        output += existing.slice(cursor);
+        break;
+      }
+      if (strayEnd !== -1 && strayEnd < start) {
+        throw new Error(`${file}: orphan ${MARKER_END} marker; repair it manually`);
+      }
+      const end = existing.indexOf(MARKER_END, start + MARKER_START.length);
+      if (end === -1) throw new Error(`${file}: orphan ${MARKER_START} marker; repair it manually`);
+      output += existing.slice(cursor, start);
+      if (!inserted) {
+        output += block;
+        inserted = true;
+      }
+      cursor = end + MARKER_END.length;
+    }
+    next = output;
   } else if (existing.trim()) {
     next = `${existing.replace(/\n*$/, "")}\n\n${block}`;
   } else {
     next = createPrefix + block;
   }
-
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${next.replace(/\n*$/, "")}\n`, "utf8");
+  return `${next.replace(/\n*$/, "")}\n`;
 }
 
 /**
@@ -118,10 +126,13 @@ function upsertManagedBlock(file: string, block: string, createPrefix: string): 
 export function writeRouter(projectDir: string): string[] {
   const block = buildBlock(listInstalled(projectDir));
   const written: string[] = [];
+  const writes: ManagedWrite[] = [];
   for (const rel of AGENT_FILES) {
-    upsertManagedBlock(join(projectDir, rel), block, rel.endsWith(".mdc") ? CURSOR_FRONTMATTER : "");
+    const file = join(projectDir, rel);
+    writes.push({ file, content: managedBlockContent(file, block, rel.endsWith(".mdc") ? CURSOR_FRONTMATTER : "") });
     written.push(rel);
   }
+  writeFilesAtomically(projectDir, writes);
   return written;
 }
 
@@ -130,7 +141,7 @@ export function writeRouter(projectDir: string): string[] {
  * block across all formats. Run by add/update/remove (so a repo's integration stays in
  * sync with what's installed) and by the `sync` command / skill.sh on its own.
  */
-export function syncAgents(projectDir: string): { skill: string | null; files: string[] } {
+export function syncAgents(projectDir: string): { skill: string; files: string[] } {
   const skill = installConsumeSkill(projectDir);
   const files = writeRouter(projectDir);
   return { skill, files };
