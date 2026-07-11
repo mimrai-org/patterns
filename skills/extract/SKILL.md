@@ -113,9 +113,14 @@ cat manifest.json | patterns emit ./<name>     # scaffolds the dir, writes patte
 patterns validate ./<name>                     # confirm every indexed path exists
 ```
 
-`manifest.json` shape: `{ name, version, description, scope: "internal" | "shareable",
-stack: string[], structure: [{path, is}], rules: [{path, enforces}], recipes: [{path, when}],
-adrs: [{path, decides}], boundaries: [{from, to, why}] }`. Omit `scope` and it defaults to `internal`.
+Emit schema v2. `name` is the immutable safe slug used by refs and install paths; never use it as
+marketing copy and never rename an existing published pattern. `title` is the clear human name. The
+manifest shape is `{ schemaVersion: 2, name, title, version, description, scope, category, targets,
+languages, frameworks, runtimes, tags, aliases, related: [{pattern, relationship, why}], stack,
+structure: [{path, is}], rules: [{path, enforces}], recipes: [{path, when}], adrs: [{path, decides}],
+boundaries: [{from, to, why}] }`. Every discovery array is explicit, even when empty. Empty means the
+pattern is agnostic on that axis; do not use it when the value is merely unknown. Keep `stack` as the
+deduped compatibility view for older clients.
 
 </what-to-do>
 

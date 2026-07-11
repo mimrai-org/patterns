@@ -47,6 +47,15 @@ export async function update(name: string | undefined, cwd = process.cwd()): Pro
     }
 
     try {
+      if (fresh.manifest.name !== target.name) {
+        console.error(
+          `⚠ ${target.name}: resolved manifest changed its immutable name to ` +
+            `"${fresh.manifest.name}" — publish it as a new pattern instead`,
+        );
+        failed = true;
+        continue;
+      }
+
       const errors = validatePattern(fresh).filter((i) => i.level === "error");
       if (errors.length) {
         for (const e of errors) console.error(`✗ ${target.name}: ${e.message}`);

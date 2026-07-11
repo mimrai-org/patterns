@@ -17,11 +17,21 @@ everything else is prose you open on demand.
 ## `patterns.yaml` — the index you read first
 
 ```yaml
-name: <name>
-version: 0.1.0
-description: one line — what this pattern is
+schemaVersion: 2
+name: <stable-pattern-id>
+title: Clear human-readable pattern title
+version: 0.2.0
+description: one line — the outcome and when this pattern helps
 scope: internal | shareable    # internal = concrete domain names; shareable = role placeholders
-stack: [typescript, nestjs]    # the stack it assumes
+category: backend
+targets: [api]
+languages: [typescript]
+frameworks: []                 # explicit empty = framework-independent
+runtimes: [node]
+tags: [use-case]
+aliases: [vertical slice architecture]
+related: []
+stack: [typescript, node]      # backwards-compatible technology bag
 
 # The rich index: one entry per doc, each with a one-line summary so you know which to open
 structure:
@@ -44,7 +54,7 @@ The summary field differs per section — **structure: `is`**, **rules: `enforce
 ## Reading order
 
 1. Router block in `AGENTS.md` / `CLAUDE.md` (or glob `.patterns/*/patterns.yaml`) → which patterns exist.
-2. `patterns.yaml` → orient: description, scope, stack, the rich-index summaries, boundaries.
+2. `patterns.yaml` → orient: title, description, scope, compatibility metadata, rich-index summaries, boundaries.
 3. The specific `structure/` · `rules/` · `recipes/` · `adrs/` doc your task needs — one or two, not all.
 
 Note: every indexed `path` is confined inside the bundle's own section folder — resolve it against

@@ -2,6 +2,8 @@ import { publish } from "../registry/publish";
 import { detectRef, findManifestDir } from "../registry/detect-ref";
 import { parseManifest } from "../core/parse";
 import { boolFlag, firstPositional, parseArgs } from "./args";
+import { humanizePatternName, patternTitle } from "../core/metadata";
+import { sanitizeInline } from "../core/sanitize";
 
 /**
  * Register a pattern in the patterns.directory Index. The ref is optional —
@@ -27,7 +29,8 @@ export async function publishCmd(args: string[]): Promise<void> {
         const { manifest } = parseManifest(bundleDir);
         if (manifest.scope === "internal") {
           console.error(
-            `✗ "${manifest.name}" is internal-scope — it may carry business nomenclature, so publishing is blocked.\n` +
+            `✗ "${sanitizeInline(patternTitle(manifest))}" (${manifest.name}) is internal-scope — ` +
+              `it may carry business nomenclature, so publishing is blocked.\n` +
               `  Generalize it to a shareable bundle (set scope: shareable in patterns.yaml), or re-run with --force.`,
           );
           process.exitCode = 1;
@@ -56,5 +59,6 @@ export async function publishCmd(args: string[]): Promise<void> {
   }
 
   const stack = result.stack.length ? ` [${result.stack.join(", ")}]` : "";
-  console.log(`published "${result.name}" v${result.version} (${result.ref})${stack}`);
+  const title = sanitizeInline(result.title?.trim() || humanizePatternName(result.name));
+  console.log(`published "${title}" (${result.name}) v${result.version} (${result.ref})${stack}`);
 }

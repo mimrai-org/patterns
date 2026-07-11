@@ -9,22 +9,24 @@ export const USAGE = `patterns — a registry for architecture patterns
 
 Usage: patterns <command> [args] [options]
 
-v1
-  init <name>        scaffold a new empty pattern bundle
+Find & install
+  find <query>       search the patterns.directory catalog
   add <ref>          fetch a pattern from a git ref and install it (descriptive only)
+  update [name]      refresh installed pattern(s)
   list               list patterns installed in this project
   remove <name>      uninstall a pattern
-  check [path]       verify the repo's imports respect installed patterns' boundaries
+
+Apply & enforce
   sync [dir]         install the consume skill + wire the agent files (AGENTS.md,
                      CLAUDE.md, Cursor, Copilot) to follow installed patterns
-  validate [path]    check patterns.yaml + that the rich index matches real files
+  check [path]       verify the repo's imports respect installed patterns' boundaries
 
-v2
+Author & publish
+  init <name>        scaffold a new empty pattern bundle
   scan [path]        emit a structure-map (findings JSON) of a codebase
   detect [path]      emit architectural incongruities (reflexion diff JSON)
   emit [dir]         write a bundle from a manifest JSON on stdin
-  find <query>       search the patterns.directory catalog
-  update [name]      refresh installed pattern(s)
+  validate [path]    check patterns.yaml + that the rich index matches real files
   publish [ref]      register a pattern in the patterns.directory index
                      (ref inferred from the current git repo when omitted)
 
@@ -203,8 +205,8 @@ Options:
 const FIND_HELP = `patterns find <query> — search the patterns.directory catalog
 
 Queries the hosted patterns.directory search API and prints each match's ref, ready to
-pass to \`patterns add\`. Results are install-ranked. Set PATTERNS_API_URL to point at a
-private/internal catalog.
+pass to \`patterns add\`. Results preserve the directory's relevance ranking; installs
+are only a tie-breaker. Set PATTERNS_API_URL to point at a private/internal catalog.
 
 Arguments:
   query                     search terms

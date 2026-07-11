@@ -48,8 +48,10 @@ Recipes become **templates**: "to add a `<feature>`, create `<feature>/<feature>
 ## Per-section checklist
 
 - **`patterns.yaml`** — the file the registry indexes and surfaces publicly, so scrub it hardest:
-  `name` and `description` in role terms, and every rich-index summary (`is` / `enforces` / `when` /
-  `decides`) plus each `boundaries[].why` stated over layers and roles, never named entities or modules.
+  keep the immutable `name`; write a clear role-based `title` and `description`; normalize the category,
+  compatibility facets, tags, aliases, and related-pattern rationale; and state every rich-index summary
+  (`is` / `enforces` / `when` / `decides`) plus each `boundaries[].why` over layers and roles, never named
+  entities or modules.
 - **`structure/`** — describes roles and where they live, never which entities exist.
 - **`rules/`** — placement/import rules stated over layers and file kinds, never over named modules.
 - **`recipes/`** — templates with `<placeholders>`; no "add the Patient endpoint" walkthroughs.

@@ -9,6 +9,7 @@ import {
   SKILL_INSTALL_DIR,
 } from "../core/bundle";
 import { sanitizeInline } from "../core/sanitize";
+import { patternTitle } from "../core/metadata";
 import { listInstalled, type InstalledPattern } from "../registry/installed";
 import { installConsumeSkill } from "./skill";
 
@@ -35,7 +36,9 @@ function buildBlock(installed: InstalledPattern[]): string {
   const skillPath = `${SKILL_INSTALL_DIR}/${CONSUME_SKILL}/SKILL.md`;
   const patterns = installed.length
     ? installed.map(
-        (p) => `- **${p.name}** — ${sanitizeInline(p.manifest.description)} (\`${INSTALL_DIR}/${p.name}/patterns.yaml\`)`,
+        (p) =>
+          `- **${sanitizeInline(patternTitle(p.manifest))}** (\`${p.name}\`) — ` +
+          `${sanitizeInline(p.manifest.description)} (\`${INSTALL_DIR}/${p.name}/patterns.yaml\`)`,
       )
     : ["- (none yet — add one with `patterns add <ref>`)"];
 

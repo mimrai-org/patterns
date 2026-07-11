@@ -16,8 +16,15 @@ import { toIndexRef } from "./git-source";
 
 export interface PublishResult {
   name: string;
+  title?: string;
   ref: string;
   version: string;
+  category?: string;
+  targets?: string[];
+  languages?: string[];
+  frameworks?: string[];
+  runtimes?: string[];
+  tags?: string[];
   stack: string[];
   installs: number;
 }
@@ -27,8 +34,15 @@ export class PublishError extends Error {}
 
 const resultSchema = z.object({
   name: z.string(),
+  title: z.string().optional(),
   ref: z.string(),
   version: z.string(),
+  category: z.string().optional(),
+  targets: z.array(z.string()).optional(),
+  languages: z.array(z.string()).optional(),
+  frameworks: z.array(z.string()).optional(),
+  runtimes: z.array(z.string()).optional(),
+  tags: z.array(z.string()).optional(),
   stack: z.array(z.string()).default([]),
   installs: z.number().default(0),
 });

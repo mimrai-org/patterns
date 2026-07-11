@@ -3,16 +3,19 @@ import { validatePattern } from "../core/validate";
 import { materialize, writeOrigin } from "../artifact/materialize";
 import { syncAgents } from "../artifact/router";
 import { pingInstall } from "../registry/telemetry";
+import { patternTitle } from "../core/metadata";
+import { sanitizeInline } from "../core/sanitize";
 
 /** Fetch a pattern from a git ref and materialize it into the current project (descriptive only). */
 export async function add(ref: string, cwd = process.cwd(), opts: { yes?: boolean } = {}): Promise<void> {
   const source = new GitSource();
   const pattern = await source.resolve(ref);
   try {
+    const title = sanitizeInline(patternTitle(pattern.manifest));
     const errors = validatePattern(pattern).filter((i) => i.level === "error");
     if (errors.length) {
       for (const e of errors) console.error(`✗ ${e.message}`);
-      throw new Error(`pattern "${pattern.manifest.name}" failed validation`);
+      throw new Error(`pattern "${title}" (${pattern.manifest.name}) failed validation`);
     }
 
     // Installing a pattern lets a third party's prose become instructions your
@@ -23,7 +26,7 @@ export async function add(ref: string, cwd = process.cwd(), opts: { yes?: boolea
     console.log(`source:      ${provenance(parsed, pattern.sha)}`);
     console.log(`scope:       ${pattern.manifest.scope}`);
     console.log("note:        your coding agent will follow this pattern's rules when placing code.");
-    if (!opts.yes && !pinned && !(await confirmInstall(pattern.manifest.name))) {
+    if (!opts.yes && !pinned && !(await confirmInstall(title, pattern.manifest.name))) {
       console.log("aborted");
       return;
     }
@@ -35,7 +38,7 @@ export async function add(ref: string, cwd = process.cwd(), opts: { yes?: boolea
       cwd,
     );
     syncAgents(cwd);
-    console.log(`installed pattern "${pattern.manifest.name}" → ${dest}`);
+    console.log(`installed pattern "${title}" (${pattern.manifest.name}) → ${dest}`);
 
     // Best-effort popularity signal (ADR-0001); never for local paths, never blocks.
     if (parsed.kind !== "local") await pingInstall(ref);
@@ -57,10 +60,11 @@ function provenance(parsed: ParsedRef, sha?: string): string {
  * non-interactive run (CI, pipe) it warns and proceeds rather than hanging — use
  * `--yes` to silence, or pin the ref for reproducibility.
  */
-async function confirmInstall(name: string): Promise<boolean> {
+async function confirmInstall(title: string, name: string): Promise<boolean> {
+  const identity = `"${title}" (${name})`;
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    console.error(`⚠ "${name}" installed from an unpinned ref — pin with owner/repo#<tag|sha> for reproducibility`);
+    console.error(`⚠ ${identity} installed from an unpinned ref — pin with owner/repo#<tag|sha> for reproducibility`);
     return true;
   }
-  return confirm(`Install "${name}" from this unpinned ref and let your agent follow it?`);
+  return confirm(`Install ${identity} from this unpinned ref and let your agent follow it?`);
 }
