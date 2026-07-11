@@ -1,6 +1,6 @@
 {
   "name": "@mimrai/patterns",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A CLI and registry for distributable architecture patterns — the folder structure and architecture that lives in it, packaged for humans and coding agents.",
   "type": "module",
   "bin": {
