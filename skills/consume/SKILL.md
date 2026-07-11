@@ -29,8 +29,8 @@ If nothing is installed, there's no pattern to follow — proceed normally.
 Open the relevant `.patterns/<name>/patterns.yaml` **first**. It is the index — read:
 
 - `title`, `description`, and `scope` — what this pattern is and who it is for. `name` is only its stable ID.
-- `category`, `targets`, `languages`, `frameworks`, and `runtimes` — where it applies. In schema v2 an
-  explicit empty compatibility array means framework/language/runtime agnostic; `stack` is the legacy view.
+- `category`, `targets`, `languages`, `frameworks`, and `runtimes` — where it applies. An empty or
+  absent compatibility array means the axis is unclassified; `stack` is the free-form technology list.
 - `tags`, `aliases`, and `related` — discovery vocabulary and intentional relationships to other patterns.
 - the rich index — one line per doc: `structure[].is`, `rules[].enforces`, `recipes[].when`,
   `adrs[].decides`. This tells you **which file to open**, without opening any yet.

@@ -4,11 +4,12 @@ import { isSafeName } from "./names";
 /**
  * The patterns.yaml contract — the only structured file in a pattern.
  *
- * Schema v1 is the legacy contract. A missing `schemaVersion` is read as v1 so
- * every existing bundle remains valid. Schema v2 separates the immutable
- * machine name from its human title and requires explicit discovery metadata.
- * Both versions pass unknown fields through so parse/serialize never destroys
- * additive metadata written by a newer tool.
+ * A single flat schema (ADR-0017): `name`, `version`, and `description` are
+ * required; everything else — title, discovery facets, the rich index — is an
+ * optional flat field. An empty array and an absent field mean the same thing:
+ * unclassified. Unknown fields (including a residual `schemaVersion` from
+ * older manifests) pass through so parse/serialize never destroys additive
+ * metadata written by another tool.
  */
 
 const TITLE_MAX = 100;
@@ -136,8 +137,8 @@ const baseShape = {
   description: z.string().min(1),
   scope: z.enum(["internal", "shareable"]).default("internal"),
 
-  // Legacy compatibility bag. v2 facets give each value an explicit meaning,
-  // but stack remains readable by old clients throughout the migration.
+  // Free-form technology list. The typed facets (languages, frameworks,
+  // runtimes) give each value an explicit meaning; stack stays as a loose bag.
   stack: z.array(z.string()).default([]),
 
   // Rich index — `path` plus a single routing summary per section.
@@ -161,34 +162,7 @@ const optionalDiscoveryShape = {
   related: relatedSchema.optional(),
 };
 
-const requiredDiscoveryShape = {
-  title: titleSchema,
-  category: facetTokenSchema,
-  targets: facetArraySchema,
-  languages: facetArraySchema,
-  frameworks: facetArraySchema,
-  runtimes: facetArraySchema,
-  tags: tagsSchema,
-  aliases: aliasesSchema,
-  related: relatedSchema,
-};
-
-const manifestV1Schema = z
-  .object({ schemaVersion: z.literal(1), ...baseShape, ...optionalDiscoveryShape })
-  .passthrough();
-
-const manifestV2Schema = z
-  .object({ schemaVersion: z.literal(2), ...baseShape, ...requiredDiscoveryShape })
-  .passthrough();
-
-const versionedManifestSchema = z.discriminatedUnion("schemaVersion", [manifestV1Schema, manifestV2Schema]);
-
-export const manifestSchema = z.preprocess((value) => {
-  if (value && typeof value === "object" && !Array.isArray(value) && !("schemaVersion" in value)) {
-    return { ...(value as Record<string, unknown>), schemaVersion: 1 };
-  }
-  return value;
-}, versionedManifestSchema);
+export const manifestSchema = z.object({ ...baseShape, ...optionalDiscoveryShape }).passthrough();
 
 export type PatternManifest = z.infer<typeof manifestSchema>;
 export type PatternScope = PatternManifest["scope"];

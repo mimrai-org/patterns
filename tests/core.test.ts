@@ -31,13 +31,11 @@ describe("core", () => {
     const dir = bundle(MANIFEST, { "structure/domain.md": "# domain" });
     const pattern = parseManifest(dir);
     expect(pattern.manifest.name).toBe("hexagonal-node");
-    expect(pattern.manifest.schemaVersion).toBe(1);
     expect(pattern.manifest.structure[0]?.is).toContain("business rules");
   });
 
-  it("parses and normalizes the explicit discovery metadata required by schema v2", () => {
+  it("parses and normalizes the discovery metadata", () => {
     const dir = bundle(`
-schemaVersion: 2
 name: hexagonal-node
 title: "  Framework-Independent TypeScript Service  "
 version: 0.2.0
@@ -57,8 +55,6 @@ related:
 stack: [typescript, node]
 `);
     const { manifest } = parseManifest(dir);
-    expect(manifest.schemaVersion).toBe(2);
-    if (manifest.schemaVersion !== 2) throw new Error("expected schema v2");
     expect(manifest.title).toBe("Framework-Independent TypeScript Service");
     expect(manifest.category).toBe("back-end");
     expect(manifest.targets).toEqual(["api", "worker"]);
@@ -66,19 +62,33 @@ stack: [typescript, node]
     expect(manifest.frameworks).toEqual([]);
     expect(manifest.tags).toEqual(["ports-and-adapters", "solid"]);
     expect(manifest.aliases).toEqual(["Hexagonal architecture"]);
-    expect(manifest.related[0]?.why).toBe("Keeps persistence replaceable.");
+    expect(manifest.related?.[0]?.why).toBe("Keeps persistence replaceable.");
   });
 
-  it("requires explicit discovery arrays in schema v2", () => {
+  it("parses a minimal manifest (name, version, description) with defaults", () => {
+    const dir = bundle(`
+name: minimal
+version: 0.1.0
+description: The smallest valid manifest.
+`);
+    const { manifest } = parseManifest(dir);
+    expect(manifest.scope).toBe("internal");
+    expect(manifest.stack).toEqual([]);
+    expect(manifest.structure).toEqual([]);
+    expect(manifest.boundaries).toEqual([]);
+    expect(manifest.targets).toBeUndefined();
+  });
+
+  it("tolerates a residual schemaVersion from an older manifest (passthrough)", () => {
     const dir = bundle(`
 schemaVersion: 2
-name: incomplete-v2
-title: Incomplete
-category: backend
+name: legacy-versioned
 version: 0.2.0
-description: Missing explicit metadata arrays.
+description: Written by an older tool that stamped schemaVersion.
 `);
-    expect(() => parseManifest(dir)).toThrow(/targets|languages|frameworks|runtimes|tags|aliases|related/);
+    const { manifest } = parseManifest(dir);
+    expect(manifest.name).toBe("legacy-versioned");
+    expect((manifest as Record<string, unknown>).schemaVersion).toBe(2);
   });
 
   it("rejects manifests larger than 256 KiB before parsing", () => {
@@ -88,7 +98,6 @@ description: Missing explicit metadata arrays.
 
   it("accepts one sibling capture for isolations and rejects ambiguous captures", () => {
     const base = {
-      schemaVersion: 2 as const,
       name: "isolated",
       title: "Isolated",
       version: "0.1.0",
@@ -120,7 +129,6 @@ description: Missing explicit metadata arrays.
 
   it("rejects duplicate facet tokens after normalization", () => {
     const dir = bundle(`
-schemaVersion: 2
 name: duplicate-tags
 title: Duplicate tags
 category: backend
@@ -139,7 +147,6 @@ related: []
 
   it("bounds human discovery copy", () => {
     const base = {
-      schemaVersion: 2,
       name: "bounded-copy",
       title: "Bounded copy",
       version: "0.2.0",

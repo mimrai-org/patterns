@@ -23,7 +23,7 @@ Apply & enforce
   check [path]       verify the repo's imports respect installed patterns' boundaries
 
 Author & publish
-  init <name>        interactively create a classified schema-v2 pattern bundle
+  init <name>        interactively create a classified pattern bundle
   scan [path]        emit a structure-map (findings JSON) of a codebase
   detect [path]      emit architectural incongruities (reflexion diff JSON)
   emit [dir]         write a bundle from a manifest JSON on stdin

@@ -7,7 +7,6 @@ import { parseManifest } from "../src/core/parse";
 import type { PatternManifest } from "../src/core/schema";
 
 const MANIFEST: PatternManifest = {
-  schemaVersion: 2,
   name: "hex",
   title: "Hexagonal TypeScript Service",
   version: "0.1.0",

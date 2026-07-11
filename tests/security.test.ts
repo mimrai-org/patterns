@@ -64,7 +64,6 @@ describe("safe name (SEC-1/SEC-2)", () => {
       root: bundleRoot,
       // hand-built to bypass the schema and exercise materialize's own guard
       manifest: {
-        schemaVersion: 1,
         name: "../../escaped",
         version: "0.1.0",
         description: "x",

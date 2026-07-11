@@ -6,7 +6,7 @@ describe("pattern display metadata", () => {
     expect(humanizePatternName("vertical-slice-use-case")).toBe("Vertical Slice Use Case");
   });
 
-  it("prefers an explicit human title and falls back for legacy manifests", () => {
+  it("prefers an explicit human title and falls back for manifests without one", () => {
     expect(patternTitle({ name: "vertical-slice-use-case", title: "Backend Features by Use Case" })).toBe(
       "Backend Features by Use Case",
     );

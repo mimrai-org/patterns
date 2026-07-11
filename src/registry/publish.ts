@@ -17,7 +17,6 @@ import { DEFAULT_BASE } from "./catalog";
  */
 
 export interface PublishResult {
-  schemaVersion?: 1 | 2;
   name: string;
   title?: string;
   ref: string;
@@ -43,7 +42,6 @@ export interface PublishResult {
 export class PublishError extends Error {}
 
 const resultSchema = z.object({
-  schemaVersion: z.union([z.literal(1), z.literal(2)]).optional(),
   name: z.string(),
   title: z.string().optional(),
   ref: z.string(),
@@ -129,5 +127,9 @@ export async function publish(ref: string, opts: { force?: boolean } = {}): Prom
     throw new PublishError(typeof message === "string" ? message : `publish failed: ${res.status} ${res.statusText}`);
   }
 
-  return resultSchema.parse(await readJsonResponse(res));
+  // The directory wraps success responses in a { data: {...} } envelope; older
+  // deployments return the bare object. Accept both.
+  const json = await readJsonResponse(res);
+  const payload = json && typeof json === "object" && "data" in json ? (json as { data: unknown }).data : json;
+  return resultSchema.parse(payload);
 }
