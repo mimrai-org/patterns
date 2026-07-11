@@ -12,7 +12,6 @@ function tmp(): string {
   return d;
 }
 afterEach(() => {
-  process.exitCode = 0;
   while (temps.length) rmSync(temps.pop()!, { recursive: true, force: true });
 });
 
@@ -34,11 +33,10 @@ describe("update", () => {
     await add(bundle, proj, { yes: true });
 
     writeBundle(bundle, "0.2.0"); // author bumps the source
-    process.exitCode = 0;
-    await update("demo", proj);
+    const ok = await update("demo", proj);
 
     expect(readFileSync(join(proj, ".patterns", "demo", "patterns.yaml"), "utf8")).toContain("version: 0.2.0");
-    expect(process.exitCode).toBe(0);
+    expect(ok).toBe(true);
   });
 
   it("exits non-zero when a named target's origin can't be resolved", async () => {
@@ -47,9 +45,7 @@ describe("update", () => {
     await add(bundle, proj, { yes: true });
 
     rmSync(bundle, { recursive: true, force: true }); // origin disappears
-    process.exitCode = 0;
-    await update("demo", proj);
-    expect(process.exitCode).toBe(1);
+    expect(await update("demo", proj)).toBe(false);
   });
 
   it("refuses an origin whose manifest changes the immutable pattern name", async () => {
@@ -58,10 +54,9 @@ describe("update", () => {
     await add(bundle, proj, { yes: true });
 
     writeBundle(bundle, "0.2.0", "renamed-demo");
-    process.exitCode = 0;
-    await update("demo", proj);
+    const ok = await update("demo", proj);
 
-    expect(process.exitCode).toBe(1);
+    expect(ok).toBe(false);
     expect(existsSync(join(proj, ".patterns", "demo"))).toBe(true);
     expect(existsSync(join(proj, ".patterns", "renamed-demo"))).toBe(false);
     expect(readFileSync(join(proj, ".patterns", "demo", "patterns.yaml"), "utf8")).toContain("version: 0.1.0");
@@ -76,9 +71,7 @@ describe("update", () => {
     writeBundle(good, "0.2.0", "good");
     rmSync(missing, { recursive: true, force: true });
 
-    process.exitCode = 0;
-    await update(undefined, proj);
-    expect(process.exitCode).toBe(1);
+    expect(await update(undefined, proj)).toBe(false);
     expect(readFileSync(join(proj, ".patterns", "good", "patterns.yaml"), "utf8")).toContain("version: 0.2.0");
     expect(existsSync(join(proj, ".patterns", "missing"))).toBe(true);
   });

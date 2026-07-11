@@ -1,8 +1,8 @@
-import { buildGraph } from "../scanner/graph";
-import { assertProjectDir, isTestFile, listFiles } from "../scanner/inventory";
 import { findBoundaryViolations } from "../detect/declared";
 import { findIsolationViolations } from "../detect/isolations";
 import { listInstalled } from "../registry/installed";
+import { buildGraph } from "../scanner/graph";
+import { assertProjectDir, isTestFile, listFiles } from "../scanner/inventory";
 import { boolFlag, firstPositional, listFlag, parseArgs } from "./args";
 
 /**
@@ -15,7 +15,7 @@ import { boolFlag, firstPositional, listFlag, parseArgs } from "./args";
  *
  * Options: `--include-tests`, `--skip <dirs>`, `--test-dir <dirs>`.
  */
-export async function check(args: string[] = []): Promise<void> {
+export async function check(args: string[] = []): Promise<boolean> {
   const p = parseArgs(args, { booleans: ["include-tests"] });
   const dir = firstPositional(p) ?? process.cwd();
   assertProjectDir(dir);
@@ -29,7 +29,7 @@ export async function check(args: string[] = []): Promise<void> {
         ? "no import boundaries declared by installed patterns — nothing to check"
         : "no patterns installed — nothing to check",
     );
-    return;
+    return true;
   }
 
   const all = listFiles(dir, { skip: listFlag(p, "skip") });
@@ -42,12 +42,12 @@ export async function check(args: string[] = []): Promise<void> {
   const patternsN = `${installed.length} pattern${installed.length === 1 ? "" : "s"}`;
   if (!violations.length) {
     console.log(`✓ no boundary violations (${rulesN} from ${patternsN})`);
-    return;
+    return true;
   }
 
   console.error(
     `✗ ${violations.length} boundary violation${violations.length === 1 ? "" : "s"} (${rulesN} from ${patternsN}):`,
   );
   for (const v of violations) console.error(`  ${v.message}`);
-  process.exitCode = 1;
+  return false;
 }

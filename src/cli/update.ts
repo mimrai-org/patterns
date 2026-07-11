@@ -1,11 +1,11 @@
-import { GitSource, disposeClone } from "../registry/git-source";
-import { validatePattern } from "../core/validate";
 import { materialize } from "../artifact/materialize";
 import { syncAgents } from "../artifact/router";
-import { listInstalled, type InstalledPattern } from "../registry/installed";
 import { patternTitle } from "../core/metadata";
 import { sanitizeInline } from "../core/sanitize";
 import type { Pattern } from "../core/schema";
+import { validatePattern } from "../core/validate";
+import { disposeClone, GitSource } from "../registry/git-source";
+import { type InstalledPattern, listInstalled } from "../registry/installed";
 
 /**
  * Refresh installed pattern(s) by re-resolving the ref each was installed from
@@ -16,7 +16,7 @@ import type { Pattern } from "../core/schema";
  * failure — 1 when a named target fails, or when a bulk update updates nothing
  * because every target failed. A CI `patterns update` can then be trusted.
  */
-export async function update(name: string | undefined, cwd = process.cwd()): Promise<void> {
+export async function update(name: string | undefined, cwd = process.cwd()): Promise<boolean> {
   const installed = listInstalled(cwd);
   const targets = name ? installed.filter((p) => p.name === name) : installed;
 
@@ -25,7 +25,7 @@ export async function update(name: string | undefined, cwd = process.cwd()): Pro
   }
   if (targets.length === 0) {
     console.log("no patterns installed");
-    return;
+    return true;
   }
 
   const source = new GitSource();
@@ -78,7 +78,7 @@ export async function update(name: string | undefined, cwd = process.cwd()): Pro
     }
   }
 
-  if (failed) process.exitCode = 1;
+  return !failed;
 }
 
 function changeLine(prev: InstalledPattern, nextVersion: string, nextSha?: string): string {

@@ -2,18 +2,18 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseManifest } from "../src/core/parse";
-import { isSafeName } from "../src/core/names";
-import { sanitizeInline } from "../src/core/sanitize";
 import { materialize, writeOrigin } from "../src/artifact/materialize";
 import { unmaterialize } from "../src/artifact/remove";
 import { writeRouter } from "../src/artifact/router";
-import { parseRef, toIndexRef } from "../src/registry/git-source";
-import { parseOriginUrl } from "../src/registry/detect-ref";
-import { loadBoundaries } from "../src/detect/declared";
 import { add } from "../src/cli/add";
 import { check } from "../src/cli/check";
+import { isSafeName } from "../src/core/names";
+import { parseManifest } from "../src/core/parse";
+import { sanitizeInline } from "../src/core/sanitize";
 import type { Pattern } from "../src/core/schema";
+import { loadBoundaries } from "../src/detect/declared";
+import { parseOriginUrl } from "../src/registry/detect-ref";
+import { parseRef, toIndexRef } from "../src/registry/git-source";
 
 const temps: string[] = [];
 function tmp(): string {
@@ -174,15 +174,10 @@ describe("patterns check (WS-5)", () => {
     writeFileSync(join(proj, "src", "controller.ts"), 'import { x } from "./repo";\nexport const c = x;\n');
     writeFileSync(join(proj, "src", "repo.ts"), "export const x = 1;\n");
 
-    process.exitCode = 0;
-    await check([proj]);
-    expect(process.exitCode).toBe(1);
+    expect(await check([proj])).toBe(false);
 
     writeFileSync(join(proj, "src", "controller.ts"), "export const c = 1;\n");
-    process.exitCode = 0;
-    await check([proj]);
-    expect(process.exitCode).toBe(0);
-    process.exitCode = 0;
+    expect(await check([proj])).toBe(true);
   });
 });
 

@@ -1,20 +1,20 @@
-import { init } from "./init";
+import { packageVersion } from "../runtime/assets";
 import { add } from "./add";
-import { list } from "./list";
-import { remove } from "./remove";
+import { boolFlag, firstPositional, listFlag, numFlag, parseArgs } from "./args";
 import { check } from "./check";
-import { validate } from "./validate";
-import { scan } from "./scan";
 import { detect } from "./detect";
 import { emit } from "./emit";
 import { find } from "./find";
-import { update } from "./update";
-import { publishCmd } from "./publish";
-import { sync } from "./sync";
-import { inspectPattern, type InspectSource } from "./inspect";
-import { boolFlag, firstPositional, listFlag, numFlag, parseArgs } from "./args";
 import { COMMAND_HELP, USAGE } from "./help";
-import { packageVersion } from "../runtime/assets";
+import { init } from "./init";
+import { type InspectSource, inspectPattern } from "./inspect";
+import { list } from "./list";
+import { publishCmd } from "./publish";
+import { remove } from "./remove";
+import { scan } from "./scan";
+import { sync } from "./sync";
+import { update } from "./update";
+import { validate } from "./validate";
 
 export async function run(argv: string[]): Promise<void> {
   const [command, ...args] = argv;
@@ -51,7 +51,8 @@ export async function run(argv: string[]): Promise<void> {
       requireArg(command, args[0], "name");
       return remove(args[0]!);
     case "check":
-      return check(args);
+      if (!(await check(args))) process.exitCode = 1;
+      return;
     case "sync":
       return sync(args[0]);
     case "validate":
@@ -87,7 +88,8 @@ export async function run(argv: string[]): Promise<void> {
       return inspectPattern(selector!, { source: normalized as InspectSource, json: boolFlag(p, "json") });
     }
     case "update":
-      return update(args[0]);
+      if (!(await update(args[0]))) process.exitCode = 1;
+      return;
     case "publish":
       return publishCmd(args);
     default:
