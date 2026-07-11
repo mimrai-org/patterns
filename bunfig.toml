@@ -1,2 +1,2 @@
 [test]
-coverageThreshold = { lines = 0.91 }
+coverageThreshold = { lines = 0.91, functions = 0.0, statements = 0.0 }

@@ -3,11 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
 
 const exec = promisify(execFile);
 const cli = new URL("../dist/patterns.js", import.meta.url);
+const cliPath = fileURLToPath(cli);
 const root = await mkdtemp(join(tmpdir(), "patterns-node-"));
-const run = (args, cwd = root) => exec(process.execPath, [cli.pathname, ...args], { cwd, timeout: 30_000 });
+const run = (args, cwd = root) => exec(process.execPath, [cliPath, ...args], { cwd, timeout: 30_000 });
 
 const version = await run(["--version"]);
 if (version.stdout.trim() !== "0.1.0") throw new Error(`unexpected version: ${version.stdout}`);
