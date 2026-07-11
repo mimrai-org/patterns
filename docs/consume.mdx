@@ -59,7 +59,7 @@ deliberate inverse of `extract`, which is user-invoked. It teaches the agent to:
 1. **Discover** — find installed patterns from the `# Project patterns` block, or by globbing
    `.patterns/*/patterns.yaml` directly (the robust signal).
 2. **Orient** — open the relevant `patterns.yaml` *first*: `title`, `description`, `scope`, the explicit
-   `category`/target/language/framework/runtime metadata (`stack` is the legacy compatibility view), the
+   `category`/target/language/framework/runtime metadata (`stack` is the free-form technology list), the
    rich-index one-liners (`structure[].is`, `rules[].enforces`, `recipes[].when`, `adrs[].decides`),
    plus `boundaries` and sibling `isolations`.
 3. **Read on demand** — open only the one or two docs the task needs (**progressive disclosure**), not

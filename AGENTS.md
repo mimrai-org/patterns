@@ -12,4 +12,4 @@ Run `bun run check` before committing. Runtime code under `bin/` and `src/` must
 - Treat manifests, Git repositories, catalog responses, and existing project files as untrusted.
 - Preserve content outside managed markers and make multi-file mutations rollback-safe.
 - Keep `name` immutable and display the human `title` first.
-- Preserve schema-v1 parsing while extending schema v2 additively.
+- Extend the flat manifest schema additively; unknown fields must keep passing through.

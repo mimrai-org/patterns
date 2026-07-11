@@ -1,5 +1,7 @@
 # Manifest v2 separates immutable identity from discovery metadata
 
+Amended by [ADR-0017](0017-flat-manifest-schema.md): `schemaVersion` and the required-arrays rule are dropped; identity/title and the typed facets stand.
+
 `patterns.yaml` schema v2 keeps `name` as the immutable machine identity and adds `title` as the human
 label. It also requires explicit `category`, `targets`, `languages`, `frameworks`, `runtimes`, `tags`,
 `aliases`, and `related` arrays. `stack` remains as a backwards-compatible mixed technology bag. A

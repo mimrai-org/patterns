@@ -85,7 +85,6 @@ Real exported signatures; bodies are out of scope for this map.
 ```ts
 type BoundaryRule = { from: string; to: string; why: string };          // glob from→to forbid
 type PatternManifest = {
-  schemaVersion: 1 | 2;                         // absent input parses as legacy v1
   name: string; title?: string;                 // immutable slug vs human label
   version: string; description: string;
   scope: "internal" | "shareable";                   // who it's for; publish guards on it (ADR-0009)
@@ -93,7 +92,7 @@ type PatternManifest = {
   targets?: string[]; languages?: string[]; frameworks?: string[]; runtimes?: string[];
   tags?: string[]; aliases?: string[];
   related?: { pattern: string; relationship: "composes-with" | "complements" | "specializes" | "alternative-to"; why: string }[];
-  stack: string[];                              // legacy compatibility bag
+  stack: string[];                              // free-form technology list
   structure: { path: string; is: string }[];       // rich index
   rules:     { path: string; enforces: string }[];
   recipes:   { path: string; when: string }[];
@@ -168,7 +167,7 @@ Commands take flags parsed by `cli/args.ts`; `cli/help.ts` is the source of trut
 
 | Command | Calls |
 |---|---|
-| `init <name>` `[classification flags]`                   | core: scaffold an honest schema-v2 bundle |
+| `init <name>` `[classification flags]`                   | core: scaffold an honest, classified bundle |
 | `add <ref>`                                              | registry.GitSource.resolve → core.validatePattern → atomic materialize + agent sync + telemetry |
 | `list`                                                   | registry.listInstalled |
 | `remove <name>`                                          | atomic unmaterialize + agent sync |
