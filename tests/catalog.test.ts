@@ -13,7 +13,7 @@ beforeAll(() => {
       if (url.pathname === "/api/search") {
         lastSearch = url;
         const q = url.searchParams.get("q") ?? "";
-        if (q === "empty") return Response.json({ data: [] });
+        if (q === "empty" || q === "") return Response.json({ data: [] });
         return Response.json({
           data: [
             {
@@ -118,6 +118,20 @@ describe("catalog.search", () => {
     expect(output).toContain("Relevant Backend Pattern (low)");
     expect(output).toContain("[backend, api, typescript, node]");
     expect(output).toContain("acme/low");
+  });
+
+  it("find names the filters in the empty state when there is no query", async () => {
+    const lines: string[] = [];
+    const original = console.log;
+    console.log = (...values: unknown[]) => lines.push(values.join(" "));
+    try {
+      await find("", { filters: { categories: ["frontend"] } });
+      await find("empty"); // with a query, the quoted form stays
+    } finally {
+      console.log = original;
+    }
+    expect(lines).toContain("no patterns match the filters");
+    expect(lines).toContain('no patterns found for "empty"');
   });
 
   it("raises CatalogUnavailableError on a 404 endpoint", async () => {

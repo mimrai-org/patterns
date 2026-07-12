@@ -9,6 +9,20 @@ import { confirmQuestion } from "../runtime/io";
 
 /** Fetch a pattern from a git ref and materialize it into the current project (descriptive only). */
 export async function add(ref: string, cwd = process.cwd(), opts: { yes?: boolean } = {}): Promise<void> {
+  // The unpinned-ref gate only applies to remote refs: a local path cannot be pinned
+  // with owner/repo#<tag|sha>, and its content is already under the user's control.
+  const parsed = parseRef(ref);
+  const needsPinGate = parsed.kind === "git" && !parsed.gitRef && !opts.yes;
+
+  // In a non-interactive run nobody can answer the confirmation, and silently
+  // installing a moving HEAD is worse than failing — refuse before the clone.
+  if (parsed.kind === "git" && needsPinGate && !interactive()) {
+    throw new Error(
+      `refusing to install "${ref}" without a pin in a non-interactive session — ` +
+        `pin with ${parsed.owner}/${parsed.repo}#<tag|sha> or pass --yes to accept the moving HEAD`,
+    );
+  }
+
   const source = new GitSource();
   const pattern = await source.resolve(ref);
   try {
@@ -22,12 +36,10 @@ export async function add(ref: string, cwd = process.cwd(), opts: { yes?: boolea
     // Installing a pattern lets a third party's prose become instructions your
     // agent follows — show where it came from, and confirm when the ref isn't
     // pinned to an immutable commit/tag (its content can change under you).
-    const parsed = parseRef(ref);
-    const pinned = parsed.kind === "git" && !!parsed.gitRef;
     console.log(`source:      ${provenance(parsed, pattern.sha)}`);
     console.log(`scope:       ${pattern.manifest.scope}`);
     console.log("note:        your coding agent will follow this pattern's rules when placing code.");
-    if (!opts.yes && !pinned && !(await confirmInstall(title, pattern.manifest.name))) {
+    if (needsPinGate && !(await confirmInstall(title, pattern.manifest.name))) {
       console.log("aborted");
       return;
     }
@@ -55,16 +67,12 @@ function provenance(parsed: ParsedRef, sha?: string): string {
   return `${host}${parsed.owner}/${parsed.repo}${pin}`;
 }
 
-/**
- * Ask before installing an unpinned pattern. Only prompts on a TTY; in a
- * non-interactive run (CI, pipe) it warns and proceeds rather than hanging — use
- * `--yes` to silence, or pin the ref for reproducibility.
- */
+/** Whether we can actually ask the user something (both ends of the terminal are TTYs). */
+function interactive(): boolean {
+  return !!process.stdin.isTTY && !!process.stdout.isTTY;
+}
+
+/** Ask before installing an unpinned pattern (only reached on a TTY — CI refused earlier). */
 async function confirmInstall(title: string, name: string): Promise<boolean> {
-  const identity = `"${title}" (${name})`;
-  if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    console.error(`⚠ ${identity} installed from an unpinned ref — pin with owner/repo#<tag|sha> for reproducibility`);
-    return true;
-  }
-  return confirmQuestion(`Install ${identity} from this unpinned ref and let your agent follow it?`);
+  return confirmQuestion(`Install "${title}" (${name}) from this unpinned ref and let your agent follow it?`);
 }

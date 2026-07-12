@@ -237,6 +237,20 @@ structure:
     expect(issues.some((i) => i.message.includes("../outside.md") && i.message.includes("must"))).toBe(true);
   });
 
+  it("names the fix for a rich-index path with a trailing slash", () => {
+    const trailing = `
+name: trailing
+version: 0.1.0
+description: rich index path ends in a slash
+stack: []
+rules:
+  - path: rules/
+    enforces: something
+`;
+    const issues = validatePattern(parseManifest(bundle(trailing)));
+    expect(issues.some((i) => i.message.includes('"rules/" has a trailing slash — write it as "rules"'))).toBe(true);
+  });
+
   it("rejects a Windows drive-letter path in the rich index", () => {
     const win = `
 name: winbundle

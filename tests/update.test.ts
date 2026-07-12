@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { add } from "../src/cli/add";
-import { update } from "../src/cli/update";
+import { catalogNotice, update } from "../src/cli/update";
 
 const temps: string[] = [];
 function tmp(): string {
@@ -84,5 +84,60 @@ describe("update", () => {
     writeFileSync(join(proj, "AGENTS.md"), "<!-- patterns:start -->\nunfinished\n");
     await expect(update("rollback", proj)).rejects.toThrow(/orphan/);
     expect(readFileSync(join(proj, ".patterns", "rollback", "patterns.yaml"), "utf8")).toContain("version: 0.1.0");
+  });
+});
+
+describe("update catalog freshness notice", () => {
+  let server: ReturnType<typeof Bun.serve>;
+  const catalogVersion: { value?: string; status?: number } = {};
+
+  beforeAll(() => {
+    server = Bun.serve({
+      port: 0,
+      fetch(req) {
+        const url = new URL(req.url);
+        if (url.pathname === "/api/patterns" && !catalogVersion.status) {
+          return Response.json({
+            data: { name: url.searchParams.get("name"), ref: "acme/demo", version: catalogVersion.value, stack: [] },
+          });
+        }
+        return new Response("not found", { status: catalogVersion.status ?? 404 });
+      },
+    });
+    process.env.PATTERNS_API_URL = `http://localhost:${server.port}`;
+  });
+
+  afterAll(() => {
+    server.stop(true);
+    delete process.env.PATTERNS_API_URL;
+  });
+
+  it("nudges when the catalog indexes a strictly newer version", async () => {
+    catalogVersion.value = "0.3.0";
+    expect(await catalogNotice("demo", "0.2.0", "acme/demo")).toBe(
+      "  ↳ catalog lists demo@0.3.0 (installed 0.2.0) — update the pin to upgrade",
+    );
+  });
+
+  it("stays silent for same/older/non-numeric catalog versions", async () => {
+    catalogVersion.value = "0.2.0";
+    expect(await catalogNotice("demo", "0.2.0", "acme/demo")).toBeNull();
+    catalogVersion.value = "0.1.9";
+    expect(await catalogNotice("demo", "0.2.0", "acme/demo")).toBeNull();
+    catalogVersion.value = "0.3.0-beta"; // not comparable → a wrong nudge is worse than none
+    expect(await catalogNotice("demo", "0.2.0", "acme/demo")).toBeNull();
+  });
+
+  it("never fires for a non-indexable origin (local path) — no fetch at all", async () => {
+    expect(await catalogNotice("demo", "0.1.0", tmp())).toBeNull();
+  });
+
+  it("swallows catalog failures so update keeps working offline", async () => {
+    catalogVersion.status = 500;
+    expect(await catalogNotice("demo", "0.2.0", "acme/demo")).toBeNull();
+    catalogVersion.status = undefined;
+    process.env.PATTERNS_API_URL = "http://127.0.0.1:1"; // unreachable
+    expect(await catalogNotice("demo", "0.2.0", "acme/demo")).toBeNull();
+    process.env.PATTERNS_API_URL = `http://localhost:${server.port}`;
   });
 });
