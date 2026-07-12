@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { packageAsset, packageVersion } from "../src/runtime/assets";
 import { isLoopback, readJsonResponse } from "../src/runtime/http";
 
@@ -6,7 +8,8 @@ describe("Node runtime support", () => {
   it("locates package assets from the source layout", () => {
     expect(packageAsset("skills", "consume", "SKILL.md")).toMatch(/skills\/consume\/SKILL\.md$/);
     expect(packageAsset("does-not-exist")).toBeNull();
-    expect(packageVersion()).toBe("0.1.0");
+    const { version } = JSON.parse(readFileSync(join(import.meta.dir, "..", "package.json"), "utf8"));
+    expect(packageVersion()).toBe(version);
   });
 
   it("bounds HTTP bodies using declared and actual byte sizes", async () => {

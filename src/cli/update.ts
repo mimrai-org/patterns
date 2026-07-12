@@ -4,7 +4,8 @@ import { patternTitle } from "../core/metadata";
 import { sanitizeInline } from "../core/sanitize";
 import type { Pattern } from "../core/schema";
 import { validatePattern } from "../core/validate";
-import { disposeClone, GitSource } from "../registry/git-source";
+import { getCatalogPattern } from "../registry/catalog";
+import { disposeClone, GitSource, toIndexRef } from "../registry/git-source";
 import { type InstalledPattern, listInstalled } from "../registry/installed";
 
 /**
@@ -73,12 +74,52 @@ export async function update(name: string | undefined, cwd = process.cwd()): Pro
         () => syncAgents(cwd),
       );
       console.log(changeLine(target, fresh.manifest.version, fresh.sha));
+      const notice = await catalogNotice(target.name, fresh.manifest.version, ref);
+      if (notice) console.log(notice);
     } finally {
       disposeClone(fresh);
     }
   }
 
   return !failed;
+}
+
+/**
+ * Best-effort freshness hint after a refresh: when the catalog indexes a strictly
+ * newer version of a pattern installed from an indexable git ref, return a one-line
+ * nudge. Every failure (offline, catalog down, bad payload) returns null so `update`
+ * behaves exactly as before without network. Exported for tests.
+ */
+export async function catalogNotice(name: string, installed: string, ref: string): Promise<string | null> {
+  if (toIndexRef(ref) === null) return null; // local paths / non-indexable hosts are never cataloged
+  try {
+    const entry = await getCatalogPattern({ name });
+    if (!entry?.version || !isNewerVersion(entry.version, installed)) return null;
+    return `  ↳ catalog lists ${name}@${sanitizeInline(entry.version)} (installed ${installed}) — update the pin to upgrade`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Strictly-newer dotted-numeric compare ("0.10.0" > "0.9.1"). Anything non-numeric
+ * (prerelease, garbage) counts as not newer — a wrong upgrade nudge is worse than a
+ * missing one.
+ */
+function isNewerVersion(candidate: string, installed: string): boolean {
+  const a = versionParts(candidate);
+  const b = versionParts(installed);
+  if (!a || !b) return false;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const d = (a[i] ?? 0) - (b[i] ?? 0);
+    if (d !== 0) return d > 0;
+  }
+  return false;
+}
+
+function versionParts(version: string): number[] | null {
+  const parts = version.trim().replace(/^v/, "").split(".");
+  return parts.every((p) => /^\d+$/.test(p)) ? parts.map(Number) : null;
 }
 
 function changeLine(prev: InstalledPattern, nextVersion: string, nextSha?: string): string {

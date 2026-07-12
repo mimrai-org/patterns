@@ -22,6 +22,11 @@ function unsafePath(rel: string, section: string): string | null {
   if (!rel || isAbsolute(rel) || rel.includes("\\") || /^[a-zA-Z]:/.test(rel)) {
     return "must be a relative POSIX path inside the bundle";
   }
+  // A trailing slash is a common authoring slip that would otherwise surface as the
+  // cryptic empty-segment error — name the actual fix instead.
+  if (rel.endsWith("/")) {
+    return `has a trailing slash — write it as "${rel.replace(/\/+$/, "")}"`;
+  }
   const parts = rel.split("/");
   if (parts.some((p) => p === "" || p === "." || p === "..")) {
     return "must not contain '.', '..', or empty path segments";

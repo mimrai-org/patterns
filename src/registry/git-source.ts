@@ -87,8 +87,13 @@ export class GitSource implements PatternSource {
 
       const bundleDir = parsed.subdir ? join(dest, parsed.subdir) : dest;
       if (!existsSync(join(bundleDir, MANIFEST_FILE))) {
+        // Monorepos keep bundles in subdirectories — point at the likely fix when
+        // the user hasn't tried one yet.
+        const hint = parsed.subdir
+          ? ""
+          : ` — if the pattern lives in a subdirectory, try ${parsed.owner}/${parsed.repo}/<subdir>`;
         throw new Error(
-          `no ${MANIFEST_FILE} found at ${parsed.owner}/${parsed.repo}${parsed.subdir ? "/" + parsed.subdir : ""}`,
+          `no ${MANIFEST_FILE} found at ${parsed.owner}/${parsed.repo}${parsed.subdir ? "/" + parsed.subdir : ""}${hint}`,
         );
       }
       const realDest = realpathSync(dest);

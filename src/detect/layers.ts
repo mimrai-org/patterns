@@ -24,6 +24,18 @@ export function singularizeDir(segment: string): string {
   return s.endsWith("ies") ? `${s.slice(0, -3)}y` : s.replace(/s$/, "");
 }
 
+/**
+ * How a file was mapped to its layer. A filename suffix ("orders.service.ts") is the
+ * strongest signal; a plural dir segment ("services/") is a layer directory; a singular
+ * segment ("model/") is more likely a feature named after a layer keyword than a layer.
+ */
+export type LayerSource = "suffix" | "dir-plural" | "dir-singular";
+
+export interface LayerMatch {
+  layer: string;
+  source: LayerSource;
+}
+
 /** A resolved layer vocabulary: maps files/keywords to canonical layer ranks. */
 export interface LayerModel {
   groups: readonly (readonly string[])[];
@@ -33,6 +45,8 @@ export interface LayerModel {
   isLayerKeyword(keyword: string): boolean;
   /** The canonical layer a file belongs to (filename suffix first, then a dir segment), or null. */
   fileLayer(file: string): string | null;
+  /** Like `fileLayer`, but also says whether the match came from a suffix or a dir segment. */
+  fileLayerDetailed(file: string): LayerMatch | null;
   /** Display name for the layer at `rank` — its first synonym. */
   nameAt(rank: number): string;
 }
@@ -45,7 +59,7 @@ export function makeLayerModel(groups: readonly (readonly string[])[]): LayerMod
   const layerRank = (keyword: string): number => rankByKeyword.get(keyword.toLowerCase()) ?? -1;
   const isLayerKeyword = (keyword: string): boolean => rankByKeyword.has(keyword.toLowerCase());
 
-  const fileLayer = (file: string): string | null => {
+  const fileLayerDetailed = (file: string): LayerMatch | null => {
     const parts = file.split("/");
     const base = parts[parts.length - 1] ?? file;
 
@@ -54,19 +68,26 @@ export function makeLayerModel(groups: readonly (readonly string[])[]): LayerMod
     const dot = stem.lastIndexOf(".");
     if (dot >= 0) {
       const suffix = stem.slice(dot + 1).toLowerCase();
-      if (rankByKeyword.has(suffix)) return suffix;
+      if (rankByKeyword.has(suffix)) return { layer: suffix, source: "suffix" };
+      // "*.module.ts" is a composition root that legitimately wires its feature's
+      // controllers/services together — pinning it to a layer via a dir segment
+      // fabricates back-edges. Exempt unless the vocabulary claims "module" itself.
+      if (suffix === "module") return null;
     }
     // directory segments: "services" → "service", "repositories" → "repository"
     for (let i = 0; i < parts.length - 1; i++) {
-      const seg = singularizeDir(parts[i] as string);
-      if (rankByKeyword.has(seg)) return seg;
+      const raw = (parts[i] as string).toLowerCase();
+      const seg = singularizeDir(raw);
+      if (rankByKeyword.has(seg)) return { layer: seg, source: raw === seg ? "dir-singular" : "dir-plural" };
     }
     return null;
   };
 
+  const fileLayer = (file: string): string | null => fileLayerDetailed(file)?.layer ?? null;
+
   const nameAt = (rank: number): string => (groups[rank]?.[0] as string) ?? `layer-${rank}`;
 
-  return { groups, layerRank, isLayerKeyword, fileLayer, nameAt };
+  return { groups, layerRank, isLayerKeyword, fileLayer, fileLayerDetailed, nameAt };
 }
 
 /** The default (backend/DDD) model, used when `detect --layers` is not given. */

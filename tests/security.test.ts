@@ -64,7 +64,6 @@ describe("safe name (SEC-1/SEC-2)", () => {
       root: bundleRoot,
       // hand-built to bypass the schema and exercise materialize's own guard
       manifest: {
-        schemaVersion: 1,
         name: "../../escaped",
         version: "0.1.0",
         description: "x",
@@ -151,6 +150,30 @@ describe("add local install (SEC-6/GAP-4, SHA .origin)", () => {
     await expect(add(bundle, proj, { yes: true })).rejects.toThrow(/orphan/);
     expect(existsSync(join(proj, ".patterns", "rollback"))).toBe(false);
     expect(readFileSync(join(proj, "AGENTS.md"), "utf8")).toBe(agents);
+  });
+});
+
+describe("add unpinned-ref gate (S5)", () => {
+  it("refuses an unpinned remote ref in a non-interactive session (before any clone)", async () => {
+    // bun test runs without a TTY, so this exercises the CI path.
+    await expect(add("acme/unpinned-repo", tmp())).rejects.toThrow(
+      /refusing to install "acme\/unpinned-repo" without a pin.*acme\/unpinned-repo#<tag\|sha>.*--yes/,
+    );
+  });
+
+  it("installs a local path without --yes and without the unpinned-ref warning", async () => {
+    const proj = tmp();
+    const bundle = writeBundle(join(tmp(), "localplain"), { name: "localplain" });
+    const errors: string[] = [];
+    const original = console.error;
+    console.error = (...values: unknown[]) => errors.push(values.join(" "));
+    try {
+      await add(bundle, proj); // no yes: a local path cannot be pinned, so no gate applies
+    } finally {
+      console.error = original;
+    }
+    expect(existsSync(join(proj, ".patterns", "localplain", "patterns.yaml"))).toBe(true);
+    expect(errors.join("\n")).not.toContain("unpinned");
   });
 });
 

@@ -17,7 +17,9 @@ export async function find(query: string, options: SearchOptions & { json?: bool
   }
 
   if (!results.length) {
-    console.log(`no patterns found for "${query}"`);
+    // With no query the quoted-"" form reads like a bug; name the filters instead.
+    const filtered = Object.values(options.filters ?? {}).some((values) => values && values.length > 0);
+    console.log(!query && filtered ? "no patterns match the filters" : `no patterns found for "${query}"`);
     return;
   }
 

@@ -55,7 +55,6 @@ Run `patterns <command> --help` for a command's options and defaults.
 `patterns.yaml` keeps the install identity separate from the name people see:
 
 ```yaml
-schemaVersion: 2
 name: vertical-slice-use-case        # immutable ID: namespace, relations, .patterns/<name>
 title: Backend Features Organized by Use Case
 version: 0.2.0
@@ -64,7 +63,7 @@ scope: shareable
 category: backend
 targets: [api, worker]
 languages: [typescript]
-frameworks: []                      # explicit empty = framework-independent
+frameworks: []
 runtimes: [node]
 tags: [vertical-slice, use-case]
 aliases: [vertical slice architecture]
@@ -72,17 +71,18 @@ related: []
 isolations:
   - within: apps/*/src/**
     why: Applications communicate through published contracts.
-stack: [typescript, node]            # retained for older clients
+stack: [typescript, node]            # free-form technology list
 ```
 
 `name` is a stable machine identifier and must not be renamed after publication; `title` is the
-human-readable label shown by the CLI and registry. A missing `schemaVersion` is legacy v1 and remains
-valid. Schema v2 requires the discovery fields explicitly so the index can distinguish “agnostic”
-(`[]`) from “not classified yet” (a missing v1 field). Facet values are normalized to kebab-case.
+human-readable label shown by the CLI and registry. The manifest is a single flat schema: only
+`name`, `version`, and `description` are required, and every discovery field is optional. An empty
+array and an absent field mean the same thing — unclassified on that axis. Facet values are
+normalized to kebab-case.
 
 The separate `ref` (`owner/repo[/subdir][#revision]`) is the Git address. `boundaries` forbid a declared `from → to` dependency; `isolations` capture one sibling identity with a segment-level `*` and forbid imports between different captures.
 
-`patterns init` creates an honest schema-v2 bundle. On a terminal it asks for missing classification; in automation, pass `--description`, `--category`, and each axis explicitly (`--framework none` means framework-independent).
+`patterns init` creates an honest, classified bundle. On a terminal it asks for missing classification; in automation, pass `--description`, `--category`, and each axis explicitly (`--framework none` means framework-independent).
 
 ## Discover before installing
 

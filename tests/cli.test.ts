@@ -44,7 +44,6 @@ describe("patterns init", () => {
     const r = run(["init", "mybundle", ...classified], { cwd: dir });
     expect(r.code).toBe(0);
     const manifest = parseYaml(readFileSync(join(dir, "mybundle", "patterns.yaml"), "utf8"));
-    expect(manifest.schemaVersion).toBe(2);
     expect(manifest.name).toBe("mybundle");
     expect(manifest.title).toBe("Mybundle");
     expect(manifest.category).toBe("backend");
@@ -199,7 +198,7 @@ describe("patterns sync", () => {
   });
 });
 
-describe("v2 commands and dispatch", () => {
+describe("commands and dispatch", () => {
   it("find queries the catalog and fails cleanly when it's unreachable", () => {
     // Point at an unreachable host so the catalog client errors deterministically (no network).
     const r = run(["find", "foo"], { env: { PATTERNS_API_URL: "http://127.0.0.1:9" } });

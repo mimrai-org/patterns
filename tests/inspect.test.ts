@@ -8,8 +8,7 @@ function localPattern(): string {
   const dir = mkdtempSync(join(tmpdir(), "patterns-inspect-"));
   writeFileSync(
     join(dir, "patterns.yaml"),
-    `schemaVersion: 2
-name: sibling-app-isolation
+    `name: sibling-app-isolation
 title: Sibling App Isolation
 version: 0.1.0
 description: Keeps application siblings independent.

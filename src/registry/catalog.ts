@@ -45,7 +45,6 @@ export interface CatalogEntry {
 }
 
 export interface CatalogDetail extends CatalogEntry {
-  schemaVersion?: 1 | 2;
   commit?: string;
   owner?: string;
   ownerVerified?: boolean;
@@ -103,7 +102,6 @@ const responseSchema = z.object({
 });
 
 const detailSchema = entrySchema.extend({
-  schemaVersion: z.union([z.literal(1), z.literal(2)]).optional(),
   commit: z.string().optional(),
   owner: z.string().optional(),
   ownerVerified: z.boolean().optional(),

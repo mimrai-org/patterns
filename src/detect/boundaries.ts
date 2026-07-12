@@ -16,7 +16,8 @@ export interface BoundaryOptions {
 
 /**
  * Edges that violate the intended layering. Only edges whose endpoints both map
- * to a layer present in `intended.layering.layers` are considered. Returns []
+ * to a layer present in `intended.layering.layers` are considered; how each
+ * endpoint matched (suffix vs. dir segment) drives the confidence. Returns []
  * when there is no detected layering (empty-test protection).
  */
 export function findLayerViolations(
@@ -33,30 +34,37 @@ export function findLayerViolations(
   // layer keyword) means synonyms of one layer (service/facade) share a position and
   // can't fabricate a back-edge. A real skip needs ≥3 distinct layers with one jumped.
   const compressed = new Map(intended.layering.ranks.map((r, i) => [r, i] as const));
-  const posOf = (file: string): number | undefined => {
-    const layer = model.fileLayer(file);
-    return layer === null ? undefined : compressed.get(model.layerRank(layer));
-  };
+  const posOf = (layer: string): number | undefined => compressed.get(model.layerRank(layer));
   const out: Incongruity[] = [];
 
   // Layer violations are about real dependencies — imports only, never name-refs.
   for (const [from, tos] of graph.importEdges) {
-    const fromLayer = model.fileLayer(from);
-    if (fromLayer === null) continue;
-    const rf = posOf(from);
+    const fromMatch = model.fileLayerDetailed(from);
+    if (fromMatch === null) continue;
+    const rf = posOf(fromMatch.layer);
     if (rf === undefined) continue;
 
     for (const to of tos) {
-      const toLayer = model.fileLayer(to);
-      if (toLayer === null) continue;
-      const rt = posOf(to);
+      const toMatch = model.fileLayerDetailed(to);
+      if (toMatch === null) continue;
+      const rt = posOf(toMatch.layer);
       if (rt === undefined) continue;
+
+      // A singular layer-named dir ("model/") is usually a feature named after the
+      // keyword (the "Vehicle Model" entity), not a layer dir — suppress the edge
+      // entirely: a missed real violation costs less than family-wide spam.
+      if (fromMatch.source === "dir-singular" || toMatch.source === "dir-singular") continue;
+      // Suffix-classified endpoints keep the historical score; a dir-plural endpoint
+      // is weaker evidence, so its violations cap at the lower rung (0.6).
+      const bySuffix = fromMatch.source === "suffix" && toMatch.source === "suffix";
+      const { layer: fromLayer } = fromMatch;
+      const { layer: toLayer } = toMatch;
 
       if (rt < rf) {
         // inner -> outer: a dependency pointing the wrong way.
         out.push({
           kind: "layer-violation",
-          confidence: 0.9,
+          confidence: bySuffix ? 0.9 : 0.6,
           files: [from, to],
           message: `layer violation: ${fromLayer} -> ${toLayer} (inner depends on outer)`,
           evidence: { fromLayer, toLayer, kind: "back-edge" },

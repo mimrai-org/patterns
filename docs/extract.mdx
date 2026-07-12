@@ -121,11 +121,11 @@ never auto-generates an uncurated bundle (an auto-generated bundle performs wors
   The manifest carries `scope: internal | shareable` (default `internal`); emit tags the bundle with it
   and reminds the author that a `shareable` bundle is the one `publish` will accept.
 
-Schema v2 separates the immutable `name` from the human `title` and requires explicit discovery
+The manifest separates the immutable `name` from the human `title` and carries optional discovery
 metadata: `category`, `targets`, `languages`, `frameworks`, `runtimes`, `tags`, `aliases`, and `related`.
-The additive `isolations` array declares sibling isolation without breaking existing v1/v2 manifests.
-An empty explicit facet means agnostic; a missing field belongs to a legacy v1 manifest and means
-unknown. `stack` remains populated for older clients. Unknown additive fields survive parse/serialize.
+The additive `isolations` array declares sibling isolation without breaking existing manifests.
+An empty facet array and a missing field mean the same thing — unclassified on that axis. `stack` is
+the free-form technology list. Unknown additive fields survive parse/serialize.
 
 ```sh
 cat manifest.json | patterns emit ./my-pattern    # scaffold + write patterns.yaml + validate
@@ -218,7 +218,7 @@ persistent project config).
 
 ## Supporting layers (context, not part of `extract`)
 
-- **`core/`** — the `patterns.yaml` contract: `schema.ts` (v1/v2 `PatternManifest`, discovery metadata,
+- **`core/`** — the `patterns.yaml` contract: `schema.ts` (the flat `PatternManifest`, discovery metadata,
   `boundarySchema`), `metadata.ts` (human-title fallback), `parse.ts` (`parseManifest` /
   `serializeManifest`), `bundle.ts` (layout constants), `validate.ts`
   (`validatePattern` checks required files + a path-confined, existing rich index).

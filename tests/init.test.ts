@@ -6,7 +6,7 @@ import { parse as parseYaml } from "yaml";
 import { init } from "../src/cli/init";
 
 describe("guided init", () => {
-  it("collects missing v2 classification through an injected prompt", async () => {
+  it("collects missing classification through an injected prompt", async () => {
     const root = mkdtempSync(join(tmpdir(), "patterns-guided-init-"));
     const answers = ["A guided pattern", "architecture", "api,worker", "typescript", "none", "node"];
     await init(["guided"], root, {

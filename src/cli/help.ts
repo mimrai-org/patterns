@@ -23,7 +23,7 @@ Apply & enforce
   check [path]       verify the repo's imports respect installed patterns' boundaries
 
 Author & publish
-  init <name>        interactively create a classified schema-v2 pattern bundle
+  init <name>        interactively create a classified pattern bundle
   scan [path]        emit a structure-map (findings JSON) of a codebase
   detect [path]      emit architectural incongruities (reflexion diff JSON)
   emit [dir]         write a bundle from a manifest JSON on stdin
@@ -151,8 +151,9 @@ follows the installed patterns. Hand-edited content outside the markers is prese
 
 Before writing, it prints where the pattern came from (owner/repo@<commit>) and its
 scope, and records the resolved commit SHA in .origin so installs are reproducible and
-\`update\` can detect real changes. An unpinned ref (no #tag/#sha) asks for confirmation on
-a TTY — pin the ref, or pass --yes to skip the prompt in CI.
+\`update\` can detect real changes. An unpinned remote ref (no #tag/#sha) asks for
+confirmation on a TTY; in a non-interactive session (CI, pipe) it is refused — pin the
+ref, or pass --yes to accept the moving HEAD. Local paths install without the prompt.
 
 Arguments:
   ref                       a git locator, e.g. owner/repo, owner/repo#tag,
@@ -160,7 +161,8 @@ Arguments:
                             (default host: github.com)
 
 Options:
-  --yes                     skip the unpinned-ref confirmation prompt
+  --yes                     skip the unpinned-ref confirmation (required to install an
+                            unpinned remote ref in a non-interactive session)
   -h, --help                show this help
 
 Sends a best-effort, opt-out install ping after a successful install of a remote ref
@@ -240,6 +242,10 @@ Re-resolves each installed pattern from the ref it was added from (recorded in i
 .origin sidecar), re-validates, and re-materializes it. With no name, updates every
 installed pattern; patterns with no recorded origin are skipped with a warning. After a
 refresh it re-wires the agent integration (consume skill + the managed blocks).
+
+For patterns installed from an indexable git ref it also asks the catalog (best-effort,
+never blocks or fails offline) whether a newer version is indexed, and prints a one-line
+hint when the installed pin is behind.
 
 Arguments:
   name                      pattern to refresh (default: all installed)

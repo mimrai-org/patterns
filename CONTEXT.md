@@ -9,14 +9,14 @@ The unit a user installs — a `patterns.yaml`-rooted bundle of structure, rules
 _Avoid_: Architecture (the broader concept a pattern encodes, not the unit), Artifact, Template, Boilerplate
 
 **patterns.yaml**:
-The only structured file in a pattern — its *manifest* (`PatternManifest` in code). Identity, discovery metadata, compatibility facets, and an index of what each folder contains. What the registry reads to index a pattern, and what an agent reads first (progressive disclosure) to know what exists, where, and how to use it. A missing `schemaVersion` is legacy v1; v2 makes the discovery metadata explicit.
+The only structured file in a pattern — its *manifest* (`PatternManifest` in code). Identity, discovery metadata, compatibility facets, and an index of what each folder contains. What the registry reads to index a pattern, and what an agent reads first (progressive disclosure) to know what exists, where, and how to use it. A single flat schema: `name`, `version`, and `description` are required; everything else is optional.
 
 **Pattern name and title**:
 `name` is the immutable machine identity inside a bundle: the claimed namespace, relationship key, update selector, and `.patterns/<name>/` install directory. `title` is the human-readable label shown in discovery and CLI output. The separate `ref` (`owner/repo[/subdir]`) is the Git/discovery address. A title may improve without changing identity; changing `name` creates a different pattern and `update` refuses it.
 _Avoid_: displaying the slug as the primary product name; renaming `name` as a copy edit.
 
 **Discovery metadata**:
-The v2 manifest fields that make browse and search precise: `category`, `targets`, `languages`, `frameworks`, `runtimes`, `tags`, `aliases`, and `related`. Facets normalize to kebab-case and arrays are unique. An explicit empty framework/runtime/language array means the pattern is agnostic on that axis; an absent field exists only in legacy v1 and means unknown. `stack` remains as the backwards-compatible mixed technology bag.
+The optional manifest fields that make browse and search precise: `category`, `targets`, `languages`, `frameworks`, `runtimes`, `tags`, `aliases`, and `related`. Facets normalize to kebab-case and arrays are unique. An empty array and an absent field mean the same thing — unclassified on that axis. `stack` is the free-form mixed technology list.
 
 **Scope**:
 Who a pattern is for, recorded as `scope` in `patterns.yaml`. **`internal`** — a *house pattern* that may carry business nomenclature (entity, product, team names), kept to enforce consistency inside one codebase. **`shareable`** — a *domain-agnostic* bundle (roles and shapes only), safe to publish. Defaults to `internal`; `publish` refuses an `internal`-scope pattern (override with `--force`). See [[ADR-0009]].

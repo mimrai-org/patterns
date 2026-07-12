@@ -17,7 +17,6 @@ everything else is prose you open on demand.
 ## `patterns.yaml` — the index you read first
 
 ```yaml
-schemaVersion: 2
 name: <stable-pattern-id>
 title: Clear human-readable pattern title
 version: 0.2.0
@@ -26,12 +25,12 @@ scope: internal | shareable    # internal = concrete domain names; shareable = r
 category: backend
 targets: [api]
 languages: [typescript]
-frameworks: []                 # explicit empty = framework-independent
+frameworks: []                 # empty or absent = unclassified on this axis
 runtimes: [node]
 tags: [use-case]
 aliases: [vertical slice architecture]
 related: []
-stack: [typescript, node]      # backwards-compatible technology bag
+stack: [typescript, node]      # free-form technology list
 
 # The rich index: one entry per doc, each with a one-line summary so you know which to open
 structure:

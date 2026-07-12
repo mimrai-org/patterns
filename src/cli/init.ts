@@ -54,7 +54,7 @@ async function requiredAxis(parsed: ParsedArgs, flag: string, prompt: string, ru
   return values;
 }
 
-/** Scaffold a classified schema-v2 bundle without inventing unknown metadata. */
+/** Scaffold a classified pattern bundle without inventing unknown metadata. */
 export async function init(
   args: string[] = [],
   cwd = process.cwd(),
@@ -80,7 +80,6 @@ export async function init(
   const runtimes = await requiredAxis(parsed, "runtime", "Runtimes", runtime);
 
   const manifest = manifestSchema.parse({
-    schemaVersion: 2,
     name,
     title,
     version: strFlag(parsed, "version") || "0.1.0",

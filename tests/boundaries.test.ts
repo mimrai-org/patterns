@@ -81,4 +81,39 @@ describe("findLayerViolations", () => {
     ]);
     expect(findLayerViolations(g, intended(["service", "facade"]))).toEqual([]);
   });
+
+  it("exempts *.module.ts composition roots — a feature dir 'model/' never flags its own module", () => {
+    // model.module.ts wires the feature's controllers/services; the dir "model" is a
+    // feature name (the "Vehicle Model" entity), not the data layer.
+    const g = graph([
+      ["src/model/model.module.ts", "src/model/commands/create-model/create-model.service.ts"],
+      ["src/model/model.module.ts", "src/model/model.http.controller.ts"],
+    ]);
+    expect(findLayerViolations(g, intended(["controller", "service", "model"]))).toEqual([]);
+  });
+
+  it("keeps high confidence for a back-edge between suffix-classified files", () => {
+    const g = graph([["orders.service.ts", "orders.controller.ts"]]);
+    const out = findLayerViolations(g, intended(["controller", "service"]));
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ confidence: 0.9, evidence: { kind: "back-edge" } });
+  });
+
+  it("degrades confidence when an endpoint matched via a plural layer dir", () => {
+    // "services/" is a genuine layer dir, so the violation stays — but the evidence
+    // is weaker than a filename suffix, so the back-edge drops to 0.6.
+    const g = graph([["src/services/pricing.ts", "orders.controller.ts"]]);
+    const out = findLayerViolations(g, intended(["controller", "service"]));
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ confidence: 0.6, evidence: { kind: "back-edge" } });
+  });
+
+  it("suppresses violations whose endpoint matched via a singular layer-named dir", () => {
+    // "model/" is almost always a feature, not a layer dir — false-positive family.
+    const g = graph([
+      ["src/domain/model/helper.ts", "orders.controller.ts"], // would be a back-edge
+      ["orders.controller.ts", "src/domain/model/helper.ts"], // would be a skip
+    ]);
+    expect(findLayerViolations(g, intended(["controller", "service", "model"]))).toEqual([]);
+  });
 });
