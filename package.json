@@ -1,0 +1,62 @@
+{
+  "name": "@mimrai/patterns",
+  "version": "0.2.0",
+  "description": "A CLI and registry for distributable architecture patterns — the folder structure and architecture that lives in it, packaged for humans and coding agents.",
+  "type": "module",
+  "bin": {
+    "patterns": "./dist/patterns.js"
+  },
+  "exports": {},
+  "files": [
+    "dist",
+    "skills",
+    "skill.sh",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "dev": "bun bin/patterns.ts",
+    "start": "bun bin/patterns.ts",
+    "build": "node scripts/build.mjs",
+    "test": "bun test",
+    "test:coverage": "bun test --coverage --coverage-reporter=lcov && node scripts/check-coverage.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "biome lint .",
+    "format:check": "biome format .",
+    "test:node": "node scripts/test-node.mjs",
+    "pack:check": "node scripts/check-pack.mjs",
+    "bench:prepare": "bun bench/prepare.ts",
+    "bench:score": "bun bench/score.ts",
+    "bench:compare": "bun bench/compare.ts",
+    "check": "bun run lint && bun run format:check && bun run typecheck && bun test && bun run build && bun run test:node && bun run pack:check"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mimrai-org/patterns.git"
+  },
+  "homepage": "https://patterns.directory",
+  "bugs": {
+    "url": "https://github.com/mimrai-org/patterns/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "tree-sitter-wasms": "^0.1.13",
+    "web-tree-sitter": "0.22.6",
+    "yaml": "^2.4.5",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.2.0",
+    "@types/bun": "^1.1.6",
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.5.0"
+  }
+}

@@ -1,0 +1,8 @@
+node_modules
+dist
+coverage
+*.log
+.claude
+tmp/
+bench/runs/
+**/.DS_Store
